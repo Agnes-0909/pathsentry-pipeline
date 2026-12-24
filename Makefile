@@ -1,0 +1,33 @@
+# X5 native build. Only "deploy" runs on the development machine.
+SHELL := /bin/bash
+.SHELLFLAGS := -e -o pipefail -c
+BOARD ?= root@192.168.1.12
+REMOTE ?= /opt/cv_pipeline/ros2
+JOBS ?= 2
+X5 ?= ON
+export ROS_LOCALHOST_ONLY := 1
+export ROS_DOMAIN_ID ?= 73
+ros := source /opt/ros/humble/setup.bash
+runtime := $(ros) && source install/share/pathsentry/local_setup.bash
+
+.PHONY: build test check-x5 run deploy
+build:
+	$(ros) && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+	    -DCMAKE_INSTALL_PREFIX="$(CURDIR)/install" -DBUILD_TESTING=ON -DPATHSENTRY_X5=$(X5) && \
+	    cmake --build build -j$(JOBS) && cmake --install build
+
+test: build
+	$(runtime) && ctest --test-dir build --output-on-failure
+
+check-x5: test
+	$(runtime) && ./build/test_pipeline x5
+
+run:
+	$(runtime) && exec ros2 launch pathsentry pipeline.launch.xml $(ARGS)
+
+deploy:
+	COPYFILE_DISABLE=1 tar --format=ustar --exclude=.DS_Store -czf - \
+	    Makefile CMakeLists.txt package.xml README.md \
+	    06_deploy/README.md 06_deploy/include 06_deploy/src 06_deploy/ros2 06_deploy/tests \
+	    06_deploy/models/h2_raw_head.bin 07_location 08_control 09_communacation | \
+	    ssh $(BOARD) 'mkdir -p "$(REMOTE)" && cd "$(REMOTE)" && tar --no-same-owner -xzf -'

@@ -1,0 +1,13 @@
+<launch>
+  <arg name="camera" default="true"/>
+  <arg name="port" default="" description="Empty disables serial access"/>
+  <group>
+    <push-ros-namespace namespace="pathsentry"/>
+    <node pkg="pathsentry" exec="location_node" output="screen" on_exit="shutdown"/>
+    <node pkg="pathsentry" exec="control_node" output="screen" on_exit="shutdown">
+      <param name="port" value="$(var port)" type="str"/>
+    </node>
+    <node if="$(var camera)" pkg="pathsentry" exec="perception_node" output="screen"
+          on_exit="shutdown"/>
+  </group>
+</launch>

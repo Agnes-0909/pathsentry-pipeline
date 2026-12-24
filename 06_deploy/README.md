@@ -1,5 +1,7 @@
 # 06 · RDK-X5 端侧部署
 
+整车联调请使用[根目录 ROS 2 构建与启动入口](../09_communacation/README.md)。[ros2/perception_node.cpp](ros2/perception_node.cpp) 将采集与推理作为两个同进程节点，复用下述 VIO 和 H2 解码代码，直接使用 VSE 已映射的输入。下文的双进程 socket、存盘配置和耗时数据仅适用于原独立性能测试。两种入口不能同时使用同一相机。
+
 本阶段将 05_quantization 的 H2 raw-head 检测/分割模型部署到 RDK-X5，实现左目摄像头采集、VSE 预处理、跨进程输入内存共享、BPU 推理和 CPU 后处理。工程使用 C++17，作为独立构建目标维护；第三方头文件与运行库统一复用与 `06_deploy/` 同级的 `../3rdlibrary/`，运行时不依赖训练工程或 Python 环境。迁移工程时需同时保留 `06_deploy/` 和同级第三方目录。
 
 ## 阶段结论

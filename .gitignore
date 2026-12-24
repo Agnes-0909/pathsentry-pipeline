@@ -28,3 +28,8 @@ sam3_1
 # 06_deploy uses the shared root 3rdlibrary directory.
 06_deploy/build_aarch64/
 06_deploy/logs/
+
+# ROS 2 / native CMake builds
+/build/
+/install/
+/log/

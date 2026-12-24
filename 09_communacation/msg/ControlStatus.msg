@@ -1,0 +1,17 @@
+std_msgs/Header header
+uint64 source_frame
+bool location_fresh
+bool location_mock
+bool location_valid
+bool serial_active
+bool connected
+bool enabled
+bool ready
+bool armed
+bool stopped
+uint64 feedback_frames
+uint64 rejected_frames
+int64 feedback_age_ms
+geometry_msgs/Twist target
+string reason
+string driver_reason
