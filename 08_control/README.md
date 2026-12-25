@@ -2,6 +2,8 @@
 
 [C++17 串口驱动](src/controller.cpp)、[帧协议](src/protocol.cpp) 和两个 C++ 回归测试来自原控制目录。新的 [rclcpp 节点](src/control_node.cpp) 在同一个 `pathsentry` 包内直接链接驱动。构建、运行和测试都无需原控制目录。原 Python 绑定、网页控制台和配对服务未移入板端程序。
 
+[Pure Pursuit 跟踪器](include/ps/tracker.hpp) 由规划预览节点调用。双目预览不打开串口，不向 `control/request` 发布。现有电控服务已占用串口时应使用 `make stereo-c10b` 只读反馈。
+
 ## 默认行为
 
 `make run` 只监听定位和外部请求并发布状态。`port` 默认为空，程序不打开任何串口，不向旧服务的 `/cmd_vel` 发布数据。即使指定串口，只要定位为 mock 就拒绝使能。位置和检测结果本身不会生成速度目标。规划器或上层控制程序需要单独提供有时间戳的目标。
@@ -14,7 +16,7 @@
 |---|---|---|
 | `request` | `geometry_msgs/msg/TwistStamped` | 输入，`header.frame_id=base_link`，使用当前 ROS 时间。建议 20 Hz，`linear.x` 在 ±0.08 m/s 内，`angular.z` 在 ±0.30 rad/s 内，其他轴必须为零 |
 | `status` | [pathsentry/msg/ControlStatus](../09_communacation/msg/ControlStatus.msg) | 20 Hz 输出。含来源帧、定位时效、串口连接、开关、使能、停车确认、目标、反馈帧计数和原因 |
-| `velocity` | `geometry_msgs/msg/TwistStamped` | 有新有效反馈时发布，`base_link`，时间是状态采样时刻。含纵向、横向和偏航速度 |
+| `velocity` | `geometry_msgs/msg/TwistStamped` | 有新有效反馈时发布，`base_link`，以反馈年龄回推接收时刻，5 ms 检查一次更新。含纵向、横向和偏航速度 |
 | `arm` | `std_srvs/srv/SetBool` | true 申请使能，false 取消并请求停车 |
 | `stop` | `std_srvs/srv/Trigger` | 立即请求零速并取消使能，检查状态确认结果 |
 

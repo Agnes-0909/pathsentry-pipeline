@@ -1,0 +1,55 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Background Color: 25; 32; 46
+    Fixed Frame: odom
+    Frame Rate: 20
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid 0.25 m
+      Cell Size: 0.25
+      Plane Cell Count: 48
+      Enabled: true
+    - Class: rviz_default_plugins/TF
+      Name: Rear axle
+      Enabled: true
+      Marker Scale: 0.25
+    - Class: rviz_default_plugins/Path
+      Name: Fused trajectory
+      Enabled: true
+      Color: 42; 215; 184
+      Line Style: Billboards
+      Line Width: 0.025
+      Topic:
+        Value: /pathsentry/location/path
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        Depth: 1
+    - Class: rviz_default_plugins/Path
+      Name: Preview
+      Enabled: true
+      Color: 250; 178; 79
+      Line Style: Billboards
+      Line Width: 0.015
+      Topic:
+        Value: /pathsentry/planning/path
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+        Depth: 1
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Scale: 145
+      X: 1.5
+      Y: 0
+      Angle: 0
+      Target Frame: odom
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+Window Geometry:
+  Width: 1280
+  Height: 800

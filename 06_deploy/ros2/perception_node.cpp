@@ -1,19 +1,23 @@
-#include "raw_head_runner.hpp"
-#include "vio_pipeline.hpp"
+#include <hb_mem_mgr.h>
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
-#include <pathsentry/msg/perception.hpp>
-#include <pathsentry/topics.hpp>
-#include <rclcpp/rclcpp.hpp>
-
 #include <chrono>
 #include <memory>
+#include <opencv2/core.hpp>
+#include <pathsentry/msg/perception.hpp>
+#include <pathsentry/msg/stereo_pair.hpp>
+#include <pathsentry/topics.hpp>
+#include <rclcpp/rclcpp.hpp>
 #include <stdexcept>
 #include <utility>
+
+#include "raw_head_runner.hpp"
+#include "vio_pipeline.hpp"
 
 namespace ps {
 using pathsentry::msg::CameraFrame;
 using pathsentry::msg::Perception;
+using pathsentry::msg::StereoPair;
 
 // Destruction order matters: return the VSE buffer before closing its flow.
 struct Buffer {
@@ -50,13 +54,19 @@ using FrameTopic = rclcpp::TypeAdapter<Sample, CameraFrame>;
 class Camera : public rclcpp::Node {
  public:
   explicit Camera(const rclcpp::NodeOptions &options) : Node("left_camera", options) {
-    const int host = declare_parameter<int>("host", 0);
+    const bool stereo = declare_parameter<bool>("stereo", false);
+    const int host = declare_parameter<int>("host", stereo ? 2 : 0);
     if (host < 0 || host > 3) throw std::invalid_argument("invalid camera host");
-    vio_ = std::make_shared<deploy::LeftVioPipeline>(host);
+    if (stereo) pairs_ = create_publisher<StereoPair>("camera/stereo", latest());
+    vio_ = std::make_shared<deploy::LeftVioPipeline>(host, nullptr, bool(pairs_));
     if (!vio_->initialize()) throw std::runtime_error(vio_->lastError());
     for (int i = 0; i < 5; ++i) {
       deploy::VseFrame warmup;
-      vio_->acquire(200, warmup);
+      deploy::VseFrame left, right;
+      if (pairs_)
+        vio_->acquireStereo(200, warmup, left, right);
+      else
+        vio_->acquire(200, warmup);
     }
     output_ = create_publisher<FrameTopic>(camera, latest());
     timer_ = create_wall_timer(std::chrono::nanoseconds(1000000000 / 15),
@@ -65,10 +75,22 @@ class Camera : public rclcpp::Node {
   }
 
  private:
+  template <class Bytes>
+  void rotate(const deploy::Frame& frame, Bytes& out) {
+    const auto& b = frame.layout;
+    if (!b.y_virt || b.width != 544 || b.height != 640 || b.stride < 544 ||
+        hb_mem_invalidate_buf_with_vaddr(reinterpret_cast<uint64_t>(b.y_virt), b.y_bytes))
+      throw std::runtime_error("invalid stereo VSE plane");
+    out.resize(640 * 544);
+    cv::rotate(cv::Mat(640, 544, CV_8U, b.y_virt, b.stride), cv::Mat(544, 640, CV_8U, &out[0]),
+               cv::ROTATE_90_CLOCKWISE);
+  }
   void capture() {
     auto buffer = std::make_shared<Buffer>();
     buffer->owner = vio_;
-    if (!vio_->acquire(100, buffer->frame)) {
+    deploy::VseFrame left, right;
+    if (!(pairs_ ? vio_->acquireStereo(100, buffer->frame, left, right)
+                 : vio_->acquire(100, buffer->frame))) {
       if (++errors_ >= 10) throw std::runtime_error(vio_->lastError());
       RCLCPP_WARN(get_logger(), "%s", vio_->lastError().c_str());
       return;
@@ -79,9 +101,28 @@ class Camera : public rclcpp::Node {
     metadata.header.frame_id = "left_camera_optical_frame";
     metadata.frame_number = buffer->frame.frameId();
     metadata.hardware_timestamp = buffer->frame.hardwareTimestamp();
+    if (pairs_) {
+      // With VIN ts_src=0, image timestamps on this X5 are monotonic ns.
+      // Subtract acquisition age from ROS time before matching wheel samples.
+      auto steady_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count();
+      const auto age = steady_ns - static_cast<int64_t>(metadata.hardware_timestamp);
+      if (age < 0 || age > 1000000000LL)
+        throw std::runtime_error("unexpected VIN clock or backlog");
+      metadata.header.stamp = now() - rclcpp::Duration::from_nanoseconds(age);
+      auto m = std::make_unique<StereoPair>();
+      m->source = metadata;
+      m->right_timestamp = right.timestamp;
+      m->right_frame = right.id;
+      rotate(left, m->left);
+      rotate(right, m->right);
+      pairs_->publish(std::move(m));
+    }
     output_->publish(Sample{metadata, std::move(buffer)});
   }
 
+  rclcpp::Publisher<StereoPair>::SharedPtr pairs_;
   int errors_ = 0;
   std::shared_ptr<deploy::LeftVioPipeline> vio_;
   rclcpp::Publisher<FrameTopic>::SharedPtr output_;
@@ -142,10 +183,11 @@ class Inference : public rclcpp::Node {
 int main(int argc, char **argv) {
   rclcpp::init(argc, argv);
   try {
+    cv::setNumThreads(1);
     rclcpp::NodeOptions options;
     options.use_intra_process_comms(true);
-    auto camera = std::make_shared<ps::Camera>(options);
     auto inference = std::make_shared<ps::Inference>(options);
+    auto camera = std::make_shared<ps::Camera>(options);
     rclcpp::executors::SingleThreadedExecutor executor;
     executor.add_node(camera);
     executor.add_node(inference);

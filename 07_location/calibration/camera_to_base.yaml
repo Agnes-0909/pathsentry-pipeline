@@ -1,0 +1,17 @@
+%YAML:1.0
+---
+# MOCK ONLY. Distances in metres, from rear axle to stereo midpoint.
+mock: 1
+forward: 0.14
+left: 0.0
+height: 0.16
+pitch_down_deg: 8.
+yaw_left_deg: 0.
+roll_deg: 0.
+wheelbase: 0.16
+width: 0.20
+front: 0.24
+rear: 0.06
+min_radius: 0.50
+wheel_linear_scale: 1.
+wheel_yaw_scale: 1.

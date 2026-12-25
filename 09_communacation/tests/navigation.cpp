@@ -1,0 +1,124 @@
+#include <fstream>
+#include <iostream>
+#include <opencv2/imgproc.hpp>
+
+#include "plot.hpp"
+#include "ps/depth.hpp"
+#include "ps/planning.hpp"
+using namespace ps;
+
+void require(bool b, const char* why) {
+  if (!b) throw std::runtime_error(why);
+}
+void stereo(const Stereo& s) {
+  require(std::abs(s.baseline - 0.079969) < 0.0001, "baseline units");
+  // Generate a known SE(2) step with camera lever arm and 20% outliers.
+  cv::Matx33d rot;
+  cv::Rodrigues(cv::Vec3d(0, 0, 0.035), rot);
+  std::vector<cv::Point3f> old;
+  std::vector<cv::Point2f> now;
+  for (int i = 0; i < 100; i++) {
+    cv::Vec3d q((i % 10 - 4.5) * 0.08, (i / 10 - 4.5) * 0.07, 1. + (i % 7) * .13);
+    old.emplace_back(q[0], q[1], q[2]);
+    auto p =
+        s.to_base.t() * (rot.t() * (s.to_base * q + s.origin - cv::Vec3d(.024, 0, 0)) - s.origin);
+    auto v = cv::Matx33d(s.K) * p;
+    now.emplace_back(v[0] / v[2] + (i % 5 == 0 ? 31 : 0), v[1] / v[2]);
+  }
+  Odometry vo(s);
+  auto res = vo.estimate(old, now, .1);
+  require(res.tracking && res.inliers >= 78 && std::abs(res.step.x - .024) < .0001 &&
+              std::abs(res.step.y) < .0001 && std::abs(res.step.yaw - .035) < .0001,
+          "PnP motion and pivot");
+  require(!vo.estimate(old, now, .55).tracking, "time gap");
+  cv::Mat left(544, 640, CV_8U), right = cv::Mat::zeros(left.size(), left.type());
+  cv::RNG rng(1);
+  rng.fill(left, cv::RNG::UNIFORM, 0, 255);
+  cv::GaussianBlur(left, left, {5, 5}, 1.5);
+  left.colRange(24, 640).copyTo(right.colRange(0, 616));
+  Depth depth(s);
+  auto d = depth.compute(left, right);
+  require(std::abs(cv::mean(d(cv::Rect(120, 70, 100, 100)))[0] - 24.) < .1, "disparity scale");
+  const auto point = s.point(319.5, 271.5, 24);
+  require(std::abs(cv::norm(cv::Vec3d(point.x, point.y, point.z) - s.origin) -
+                   s.baseline * s.focal / 24) < 1e-5,
+          "metric depth");
+  auto cloud = depth.project(d, {{7, 400, 340, 560, 490}});
+  require(cloud.observed && cloud.detections.size() == 1 && cloud.detections[0].first == 7 &&
+              std::abs(cloud.detections[0].second.x - point.x) < 0.05 && !cloud.obstacles.empty(),
+          "box to base_link");
+  require(!depth.project(d, {{3, -80, -80, -60, -60}}).observed, "box without depth");
+  d.setTo(-2);
+  require(!depth.project(d, {}).observed, "blind camera");
+  left.setTo(0);
+  require(!vo.update(left, left, 1).tracking && !vo.update(left, left, 1.1).tracking,
+          "texture loss");
+  std::cout << "PnP inliers=" << res.inliers << " depth_m=" << s.baseline * s.focal / 24 << "\n";
+}
+void odometry() {
+  Wheels w;
+  for (int i = 0; i <= 100; ++i) require(w.push(1 + i * 0.01, {.2, .3}), "wheel");
+  auto p = arc({.2, .3}, 1);
+  require(std::abs(p.x - w.pose().x) < 1e-9 && std::abs(p.y - w.pose().y) < 1e-9, "arc");
+  auto d = w.between(1.005, 1.505);
+  require(d && std::abs(d->yaw - .15) < 1e-8, "time align");
+  require(!w.push(1.9, {}) && !w.at(2.12) && w.push(2.5, {}) && !w.between(2, 2.5),
+          "stale feedback");
+  Fusion stop;
+  Wheels still;
+  for (int i = 0; i < 10; i++) still.push(1.0 + i * .02, {});
+  require(still.stationary(1.18) && !still.stationary(1.4) &&
+              stop.update(.1, Pose{}, Pose{.002, .001, 0}, .1, true) && stop.pose.x == 0,
+          "stationary drift");
+  Fusion f;
+  require(f.update(.1, Pose{.01, 0, 0}, Pose{.012, 0, 0}, .1) && f.pose.x > .01 &&
+              f.pose.x < .012 && !f.rejected,
+          "fuse");
+  require(f.update(.1, Pose{.01, 0, 0}, Pose{.2, 0, 0}, .1) && f.rejected && f.pose.x < .022,
+          "outlier");
+  require(f.update(.1, {}, Pose{.01, 0, 0}, .2) && f.covariance(0, 0) > 0 &&
+              !f.update(.2, {}, {}, .1) && !f.update(.5, Pose{}, Pose{}, .1),
+          "degraded modes");
+}
+void simulation(const Vehicle& car, Pose p, const Route& obstacles, const std::string& name) {
+  Planner planner(car);
+  auto route = planner.plan(p, obstacles);
+  require(!route.empty(), "no route");
+  std::ofstream log(name + ".csv");
+  log << "x,y,yaw,v,w\n";
+  Route samples{p};
+  double peak = 0;
+  for (int i = 0; i < 1200 && p.x < 4.5; i++) {
+    auto u = pursuit(car, p, planner.plan(p, obstacles));
+    require(u.v > 0 && u.v <= .08 && std::abs(u.w) <= u.v / car.radius + 1.e-6,
+            "invalid tracking command");
+    log << p.x << ',' << p.y << ',' << p.yaw << ',' << u.v << ',' << u.w << '\n';
+    p = compose(p, arc(u, 0.1));
+    require(planner.clear(p, obstacles), "envelope collision");
+    samples.push_back(p);
+    peak = std::max(peak, std::abs(p.y));
+  }
+  std::cout << name << " x=" << p.x << " y=" << p.y << " yaw=" << p.yaw << " peak=" << peak
+            << std::endl;
+  require(p.x >= 4.5 && std::abs(p.y) < .01 && std::abs(p.yaw) < .01, "failed to rejoin");
+  if (!obstacles.empty()) plot(samples, route, obstacles, car);
+  if (!obstacles.empty()) require(peak > .29, "insufficient clearance");
+}
+int main(int argc, char** argv) try {
+  require(argc == 3, "expected vehicle and stereo YAML");
+  Vehicle v(argv[1]);
+  stereo(Stereo(argv[2], v));
+  odometry();
+  simulation(v, {}, {}, "straight");
+  simulation(v, {0, .12, .05}, {}, "offset");
+  simulation(v, {}, {{1.8, 0}, {1.8, .06}, {1.8, -.06}, {2, 0}, {2, .06}, {2, -.06}}, "bypass");
+  Route wall;
+  for (int i = -14; i <= 14; i++) wall.push_back({1.8, i * .10});
+  require(Planner(v).plan({}, wall).empty() && Planner(v).plan({}, {{.4, 0}}).empty() &&
+              pursuit(v, {}, {}).v == 0,
+          "blocked");
+  std::cout << "blocked and near-field cases stopped\n";
+} catch (const std::exception& e) {
+  std::cerr << e.what() << std::endl;
+  return 1;
+}

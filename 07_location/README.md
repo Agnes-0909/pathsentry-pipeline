@@ -1,21 +1,51 @@
-# 07 定位接口
+# 双目与轮速定位
 
-`location_node` 是用 C++17 编写的 ROS 2 节点，节点名为 `location_mock`。它只在收到推理结果时发布一条定位消息。感知停止后没有新位姿，控制节点会将最后一条标为过期。
+启动车辆时，以后轴中心为 `base_link` 原点。局部平面 `odom` 的 x 轴沿初始车头，y 向左，z 向上，逆时针偏航为正。距离使用米，角度使用弧度。每次重启重新建系。轮速和视觉都属于相对观测，长距离累计误差需要外部参考约束。
 
-| 方向 | 话题 | 消息 |
-|---|---|---|
-| 输入 | `/pathsentry/perception/result` | [pathsentry/msg/Perception](../09_communacation/msg/Perception.msg) |
-| 输出 | `/pathsentry/location/state` | [pathsentry/msg/Location](../09_communacation/msg/Location.msg) |
+## 标定与采集
 
-输入包含整帧检测框、二值分割图、推理和后处理耗时。当前 mock 只使用来源元数据。它保留采集时刻、帧号及硬件时间戳，不用回调执行时刻覆盖采集时刻。无检测框的结果也是一帧有效输入。
+[gs130w.yaml](calibration/gs130w.yaml) 来自这台无 IMU 的 GS130W(I)。RDK X5 上的 [read_gs130w](tools/read_gs130w.cpp) 按 SZYGSJKJ 格式读取 EEPROM，检查标识、头部校验和及尺寸，把平移从毫米转成米。更换相机后，先退出采集，在板端导出到独立文件核对。
 
-| 输出字段 | 约定 |
+```bash
+cd /opt/cv_pipeline/ros2
+./build/read_gs130w /dev/i2c-4 > build/gs130w-check.yaml
+diff -u 07_location/calibration/gs130w.yaml build/gs130w-check.yaml
+```
+
+新参数核实后在 Mac 源仓库替换文件并部署。程序检查基线范围 70–90 mm、平移方向、旋转矩阵和畸变模型。标定图是 1280×1088 顺时针旋转 90° 后的图像，两镜头各 8 个畸变系数。本机基线 79.969 mm。双目模式中 host 2 对应几何左目，host 0 对应右目。单目模式保留原 host 0。不能根据历史目录名推断左右。
+
+左目 VSE 通道 0 仍给 H2 提供 960×832 的原裁剪 NV12，通道 1 和右目通道 1 输出全视场灰度，旋转后各为 640×544。相同左目硬件时间戳和帧号、左右时间差不超过 1 ms 才发布。VIN 的 `ts_src=0` 提供单调时钟纳秒，采集年龄转换到 ROS 时间后再对齐速度。外部节点不能把硬件时间戳直接当成 Unix 时间。
+
+[stereo.cpp](src/stereo.cpp) 先立体校正，再使用共享虚拟内参 fx=fy=285 px、cx=319.5、cy=271.5。原内参和畸变仍用于生成映射。正视差 d 对应光轴深度 Z=fx·B/d。变换包含左目到双目中点偏移及相机到后轴的转动和平移。[camera_to_base.yaml](calibration/camera_to_base.yaml) 中的安装位姿、轴距、前后悬范围、宽度、最小转弯半径及轮速比例均待实测。前后范围都从后轴量起，俯角向下为正。保持 `mock: 1`。
+
+## ROS 2 数据流
+
+以下相对话题使用 `/pathsentry` 命名空间。双目启动文件与旧 `pipeline.launch.xml` 的固定原点节点互斥。
+
+| 话题 | 类型与用途 |
 |---|---|
-| `header.stamp` | 原样复制 `source.header.stamp`，即 X5 取到 VSE 帧时的 ROS 时间 |
-| `source_frame`, `hardware_timestamp` | 对应 `source.frame_number`, `source.hardware_timestamp`。硬件时钟保持原值，不能和 ROS 系统时间直接相减 |
-| `header.frame_id`, `child_frame_id` | `odom`, `base_link`，表示车体在局部里程计坐标系中的位姿 |
-| `pose.pose` | 位置单位 m，车体 x 向前、y 向左、z 向上，姿态用单位四元数 xyzw。mock 固定为原点及 (0, 0, 0, 1) |
-| `pose.covariance` | 6×6 行优先，顺序为 x、y、z、绕 x、y、z 旋转。mock 未估计协方差，全零不得解释为无噪声 |
-| `is_mock`, `valid` | 当前恒为 true、false。控制节点单独检查两个字段 |
+| `camera/stereo` | StereoPair，含左右灰度、右目时间和左目来源 |
+| `perception/result` | Perception，保留 H2 检测框、分割 mask 和相同左目来源 |
+| `location/visual` | Visual，给出上次后轴坐标系下的位移、偏航、匹配、内点、垂直视差和重投影误差 |
+| `perception/obstacles` | Obstacles，车体坐标下的占用点、检测类别和对应三维点，`observed=false` 表示证据不足 |
+| `control/velocity` | TwistStamped，`linear.x` 为实际纵向速度，`angular.z` 为偏航角速度。可重映射至域 0 的 `/c10b/velocity` |
+| `location/wheel_odom`、`location/visual_odom`、`location/odom` | nav_msgs/Odometry，各自积分的轮速、视觉和融合结果 |
+| `location/path`、`/tf` | nav_msgs/Path 轨迹窗口和 odom → base_link 变换 |
+| `location/state` | [Location](../09_communacation/msg/Location.msg)，保留来源、采集时间和协方差。tracking、wheel_available、vision_rejected 为诊断量。控制必须同时检查时效、valid 和 is_mock |
 
-接入真实定位时替换 [location_node.cpp](src/location_node.cpp) 内的估计过程，保留话题、坐标系和时间语义。估计失败时置 `valid=false`，避免重新打时间戳复用旧位姿。若需要轮速反馈，可增加对 `/pathsentry/control/velocity` 的订阅。上游没有给出相机内外参和深度数据，当前实现不从二维框估计距离。
+视觉里程计用双向 LK 过滤左右与相邻帧匹配，三角化上一帧特征，以 PnP RANSAC 和 LM 求解位姿，逆变换并把旋转中心移到后轴。限制图像覆盖、内点比例、重投影误差、物理增量和时间间隔。失败不积分虚假位移。纯视觉断段后可能漏掉真实移动，此时轨迹只用于观察。
+
+轮速按照实际反馈时间梯形积分，采用圆弧模型并插值到相机采集时刻。间隔超过 250 ms 分段，外推最多 100 ms。融合以轮速增量作先验，对同区间的视觉增量做创新检验和卡尔曼更新，再用 SE(2) 雅可比传播位姿协方差。持续零速且视觉创新通过时应用静止约束。速度缺失时保留纯视觉结果，视觉失败时可用轮速短时推算。相机停止则融合停止更新，轮速话题仍可独立观察。协方差模型为工程初值，尚未实车拟合。
+
+控制资格要求无模拟参数、传感器都可用、时间连续且创新通过。定位无有效增量时标记断段，重启前不得用该段恢复实车控制。旧 `location_node` 仍提供固定原点的 mock 接口。
+
+## 历史回放
+
+在挂载了数据集的 Linux ROS 2 构建目录，从仓库根目录执行。X5 部署不上传历史图像。该批采集数据目录与物理左右相反，因此最后一个参数用 `swap`。
+
+```bash
+./build/stereo_replay 07_location/calibration/gs130w.yaml \
+  07_location/calibration/camera_to_base.yaml 01_data/dataset build/trajectory.csv 0 9104 swap
+```
+
+程序按硬件时间排序，略过坏图和超时差的配对。每次丢失都会开始新 segment 并重置该段原点。比较里程时禁止跨段连线。更多数据见[验证记录](../09_communacation/STEREO_REPORT.md)。

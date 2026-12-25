@@ -2,6 +2,7 @@
 
 #include "async_logger.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <arpa/inet.h>
 #include <cstdio>
@@ -217,15 +218,26 @@ bool applyDeviceTreeRouting(Pipeline& pipeline) {
 
 class LeftVioPipeline::Impl {
  public:
-  Impl(int left_host, AsyncLogger* logger)
-      : left_host_(left_host), logger_(logger) { left_.channel = "left"; }
+  Impl(int left_host, AsyncLogger* logger, bool stereo)
+      : left_host_(left_host), stereo_(stereo), logger_(logger) {
+    left_.channel = "left";
+    right_.channel = "right";
+  }
 
   ~Impl() { stop(); }
 
   bool initialize() {
     if (initialized_) return true;
     cloneSensorConfig(left_, left_host_);
-    if (!prepareOne(left_) || !startOne(left_)) {
+    if (stereo_) {
+      if (left_host_ != 0 && left_host_ != 2) {
+        last_error_ = "dual GS130W requires hosts 0/2";
+        return false;
+      }
+      cloneSensorConfig(right_, 2 - left_host_);
+    }
+    if ((stereo_ && !prepareOne(right_)) || !prepareOne(left_) || (stereo_ && !startOne(right_)) ||
+        !startOne(left_)) {
       stop();
       return false;
     }
@@ -233,9 +245,9 @@ class LeftVioPipeline::Impl {
     return true;
   }
 
-  bool acquire(Pipeline& pipeline, int timeout_ms, deploy::VseFrame& frame) {
+  bool acquire(Pipeline& pipeline, int timeout_ms, deploy::VseFrame& frame, int output = 0) {
     hbn_vnode_image_t image{};
-    const int ret = hbn_vnode_getframe(pipeline.vse, 0, timeout_ms, &image);
+    const int ret = hbn_vnode_getframe(pipeline.vse, output, timeout_ms, &image);
     if (ret != 0) {
       std::ostringstream message;
       message << "hbn_vnode_getframe(host=" << pipeline.host
@@ -247,10 +259,10 @@ class LeftVioPipeline::Impl {
     const hbn_vnode_handle_t handle = pipeline.vse;
     frame = deploy::VseFrame(
         image.info.frame_id, makeLayout(image),
-        [this, handle, owned_image, channel = pipeline.channel,
+        [this, handle, output, owned_image, channel = pipeline.channel,
          frame_id = image.info.frame_id] {
           const int release_result =
-              hbn_vnode_releaseframe(handle, 0, owned_image.get());
+              hbn_vnode_releaseframe(handle, output, owned_image.get());
           emit(release_result == 0 ? LogLevel::kDebug : LogLevel::kError,
                "frame_released", channel, static_cast<int64_t>(frame_id),
                release_result == 0 ? "VSE frame returned after processing"
@@ -273,7 +285,33 @@ class LeftVioPipeline::Impl {
   bool acquire(int timeout_ms, deploy::VseFrame& frame) {
     return acquire(left_, timeout_ms, frame);
   }
+  bool acquireStereo(int ms, VseFrame& net, VseFrame& left, VseFrame& right) {
+    if (!stereo_) return false;
+    // Discard the older buffer before fetching a replacement. Never join by frame
+    // number alone: VIN counters start independently on the two hosts.
+    for (int attempt = 0; attempt < 10; ++attempt) {
+      if (!net.valid && !acquire(left_, ms, net, 0)) return false;
+      if (!left.valid && !acquire(left_, ms, left, 1)) return false;
+      if (!right.valid && !acquire(right_, ms, right, 1)) return false;
+      auto a = net.timestamp, b = left.timestamp, c = right.timestamp;
+      if (!a || !b || !c) {
+        last_error_ = "missing VSE timestamp";
+        return false;
+      }
+      if (a == b && net.id == left.id && (a > c ? a - c : c - a) <= 1000000) return true;
+      const auto newest = std::max({a, b, c});
+      if (newest - a > 1000000 || a < b) net.release();
+      if (newest - b > 1000000 || b < a) left.release();
+      if (newest - c > 1000000) right.release();
+    }
+    last_error_ = "stereo sync failed net=" + std::to_string(net.timestamp) +
+                  " left=" + std::to_string(left.timestamp) +
+                  " right=" + std::to_string(right.timestamp);
+    return false;
+  }
+
   void stop() noexcept {
+    if (stereo_) stopOne(right_);
     const auto owns_resources = [](const Pipeline& pipeline) {
       return pipeline.camera_created || pipeline.vin_created ||
              pipeline.isp_created || pipeline.vse_created ||
@@ -311,6 +349,7 @@ class LeftVioPipeline::Impl {
                     std::to_string(pipeline.host);
       return false;
     }
+    if (stereo_) pipeline.vin_node_attr.cim_attr.func.ts_src = 0;
     const auto sensor_address = detectSensorAddress(
         {0x30, 0x32, 0x33}, [&](int address) {
           const bool found = readSc132gsChipId(pipeline.i2c_bus, address);
@@ -423,14 +462,13 @@ class LeftVioPipeline::Impl {
     vse_output.bit_width = 8;
     vse_output.fps.src = 0;
     vse_output.fps.dst = 0;
-    if (!call("hbn_vnode_set_attr(VSE)",
-              hbn_vnode_set_attr(pipeline.vse, &vse_attr), pipeline.host) ||
-        !call("hbn_vnode_set_ichn_attr(VSE)",
-              hbn_vnode_set_ichn_attr(pipeline.vse, 0, &vse_input),
+    if (!call("hbn_vnode_set_attr(VSE)", hbn_vnode_set_attr(pipeline.vse, &vse_attr),
               pipeline.host) ||
-        !call("hbn_vnode_set_ochn_attr(VSE)",
-              hbn_vnode_set_ochn_attr(pipeline.vse, 0, &vse_output),
-              pipeline.host)) {
+        !call("hbn_vnode_set_ichn_attr(VSE)", hbn_vnode_set_ichn_attr(pipeline.vse, 0, &vse_input),
+              pipeline.host) ||
+        (pipeline.host == left_host_ &&
+         !call("hbn_vnode_set_ochn_attr(VSE)",
+               hbn_vnode_set_ochn_attr(pipeline.vse, 0, &vse_output), pipeline.host))) {
       return false;
     }
     hbn_buf_alloc_attr_t vse_buffers{};
@@ -439,10 +477,22 @@ class LeftVioPipeline::Impl {
     vse_buffers.flags = HB_MEM_USAGE_CPU_READ_OFTEN |
                         HB_MEM_USAGE_CPU_WRITE_OFTEN | HB_MEM_USAGE_CACHED |
                         HB_MEM_USAGE_GRAPHIC_CONTIGUOUS_BUF;
-    if (!call("hbn_vnode_set_ochn_buf_attr(VSE)",
-              hbn_vnode_set_ochn_buf_attr(pipeline.vse, 0, &vse_buffers),
-              pipeline.host)) {
+    if (pipeline.host == left_host_ &&
+        !call("hbn_vnode_set_ochn_buf_attr(VSE)",
+              hbn_vnode_set_ochn_buf_attr(pipeline.vse, 0, &vse_buffers), pipeline.host)) {
       return false;
+    }
+
+    if (stereo_) {
+      vse_output.roi.y = 0;
+      vse_output.roi.h = 1280;
+      vse_output.target_w = 544;
+      vse_output.target_h = 640;
+      if (!call("VSE stereo channel", hbn_vnode_set_ochn_attr(pipeline.vse, 1, &vse_output),
+                pipeline.host) ||
+          !call("VSE stereo buffers", hbn_vnode_set_ochn_buf_attr(pipeline.vse, 1, &vse_buffers),
+                pipeline.host))
+        return false;
     }
 
     if (!call("hbn_vflow_create", hbn_vflow_create(&pipeline.flow),
@@ -518,14 +568,18 @@ class LeftVioPipeline::Impl {
   }
 
   int left_host_;
-  Pipeline left_;
+  bool stereo_;
+  Pipeline left_, right_;
   bool initialized_ = false;
   std::string last_error_;
   AsyncLogger* logger_ = nullptr;
 };
 
-LeftVioPipeline::LeftVioPipeline(int left_host, AsyncLogger* logger)
-    : impl_(std::make_unique<Impl>(left_host, logger)) {}
+LeftVioPipeline::LeftVioPipeline(int left_host, AsyncLogger* logger, bool stereo)
+    : impl_(std::make_unique<Impl>(left_host, logger, stereo)) {}
+bool LeftVioPipeline::acquireStereo(int ms, VseFrame& n, VseFrame& l, VseFrame& r) {
+  return impl_->acquireStereo(ms, n, l, r);
+}
 
 LeftVioPipeline::~LeftVioPipeline() = default;
 

@@ -10,7 +10,7 @@ export ROS_DOMAIN_ID ?= 73
 ros := source /opt/ros/humble/setup.bash
 runtime := $(ros) && source install/share/pathsentry/local_setup.bash
 
-.PHONY: build test check-x5 run deploy
+.PHONY: build test check-x5 run deploy stereo stereo-c10b check-stereo check-feedback
 build:
 	$(ros) && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
 	    -DCMAKE_INSTALL_PREFIX="$(CURDIR)/install" -DBUILD_TESTING=ON -DPATHSENTRY_X5=$(X5) && \
@@ -25,9 +25,21 @@ check-x5: test
 run:
 	$(runtime) && exec ros2 launch pathsentry pipeline.launch.xml $(ARGS)
 
+check-stereo: test
+	$(runtime) && ./build/test_stereo x5
+
+check-feedback: test
+	$(runtime) && ROS_DOMAIN_ID=0 ./build/test_stereo c10b
+
+stereo:
+	$(runtime) && exec ros2 launch pathsentry stereo.launch.xml $(ARGS)
+
+stereo-c10b:
+	$(runtime) && ROS_DOMAIN_ID=0 exec ros2 launch pathsentry stereo.launch.xml velocity:=/c10b/velocity
+
 deploy:
 	COPYFILE_DISABLE=1 tar --format=ustar --exclude=.DS_Store -czf - \
 	    Makefile CMakeLists.txt package.xml README.md \
 	    06_deploy/README.md 06_deploy/include 06_deploy/src 06_deploy/ros2 06_deploy/tests \
-	    06_deploy/models/h2_raw_head.bin 07_location 08_control 09_communacation | \
+	    06_deploy/models/h2_raw_head.bin 07_location 08_control 09_communacation 10_planning 11_visualization | \
 	    ssh $(BOARD) 'mkdir -p "$(REMOTE)" && cd "$(REMOTE)" && tar --no-same-owner -xzf -'

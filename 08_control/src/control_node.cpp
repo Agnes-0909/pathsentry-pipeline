@@ -89,6 +89,7 @@ class Control : public rclcpp::Node {
       res->success = car_ && car_->status().connected;
       res->message = res->success ? "stop requested, verify stopped" : "no feedback";
     });
+    if (car_) feedback_timer_ = create_wall_timer(5ms, [this] { feedback(); });
     timer_ = create_wall_timer(50ms, [this] { report(); });
   }
 
@@ -182,10 +183,15 @@ class Control : public rclcpp::Node {
     out.driver_reason = car_ ? s.reason : "serial_disabled";
     status_->publish(out);
 
-    if (s.connected && s.frames != feedback_frame_) {
+  }
+
+  void feedback() {
+    const auto s = car_->status();
+    if (s.connected && s.frames != feedback_frame_ && s.age_ms >= 0 && s.age_ms < 250) {
       feedback_frame_ = s.frames;
       TwistStamped msg;
-      msg.header = out.header;
+      msg.header.frame_id = "base_link";
+      msg.header.stamp = now() - rclcpp::Duration::from_nanoseconds(s.age_ms * 1000000LL);
       msg.twist.linear.x = s.feedback.velocity.linear;
       msg.twist.linear.y = s.feedback.lateral;
       msg.twist.angular.z = s.feedback.velocity.angular;
@@ -206,7 +212,7 @@ class Control : public rclcpp::Node {
   rclcpp::Subscription<TwistStamped>::SharedPtr request_;
   rclcpp::Service<Arm>::SharedPtr arm_;
   rclcpp::Service<Stop>::SharedPtr stop_;
-  rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::TimerBase::SharedPtr timer_, feedback_timer_;
 };
 }  // namespace ps
 

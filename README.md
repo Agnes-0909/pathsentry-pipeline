@@ -1,7 +1,7 @@
 # PathSentry Pipeline
 
 > **PathSentry** = Path（可行驶区域）+ Sentry（障碍物哨兵）。
-> 在一个仓库中管理数据、训练、量化和 X5 端侧 C/C++ 程序。端侧使用 ROS 2 Humble 连接左目采集、H2 推理、定位 mock 和 C10B 控制。
+> 在一个仓库中管理数据、训练、量化和 X5 端侧 C/C++ 程序。端侧使用 ROS 2 Humble 连接双目采集、H2 推理、视觉与轮速定位、局部规划及 C10B 反馈。
 >
 > **命名约定**：仓库 `pathsentry-pipeline` · 代码命名空间 `ps::` · 模型产物前缀 `pathsentry_detseg_vX`
 
@@ -13,10 +13,12 @@
 
 ```bash
 cd /opt/cv_pipeline/ros2
-make run
+make stereo-c10b
 ```
 
-默认使用真实相机和 BPU。定位 mock 会标记结果无效，控制节点只监视状态，不打开电机串口。下游速度由外部程序请求，当前不含自动导航。更新代码时从 Mac 仓库根目录执行 `make deploy`，再到板端上述目录执行 `make check-x5` 构建并验证。运行前先退出占用同一相机的旧进程。
+此命令订阅原有 C10B 服务的轮速，启动双目、H2、定位和规划预览。没有电控时用 `make stereo` 观察纯视觉结果。相机参数已从本机 EEPROM 读取，车身尺寸和安装位姿仍为模拟值。预览只发布到 `/pathsentry/planning/preview`，不启动串口控制节点。保留 `make run` 用于单目和定位 mock 回归。
+
+Mac 端执行 `make deploy` 更新源码。在 X5 运行 `make check-feedback` 构建并验证。各模式独占相机，切换前先退出原进程。详见[双目验证记录](09_communacation/STEREO_REPORT.md)和[仿真轨迹](11_visualization/bypass.svg)。
 
 详见 [ROS 2 构建、话题与测试](09_communacation/README.md)、[定位协议](07_location/README.md) 和 [C10B 控制边界](08_control/README.md)。
 
@@ -30,9 +32,11 @@ make run
 | 4 | 剪枝与结构优化 | [04_pruning/README.md](04_pruning/README.md)（方案背景：[docs/04_pruning.md](docs/04_pruning.md)）→ `04_pruning/` | H2 双输出 PyTorch/ONNX 候选、剪枝与测速证据 |
 | 5 | 量化 | [05_quantization/README.md](05_quantization/README.md)（方案背景：[docs/05_quantization.md](docs/05_quantization.md)）→ `05_quantization/` | RDK X5 PTQ、BPU `.bin` 和 B1/H2 耗时对比 |
 | 6 | 感知 | [06_deploy](06_deploy/README.md) | 15 Hz 左目 VSE → BPU、检测框和二值 mask |
-| 7 | 定位 | [07_location](07_location/README.md) | 按感知帧输出带来源信息的模拟位姿 |
+| 7 | 定位 | [07_location](07_location/README.md) | 双目校正、视觉里程计、轮速积分与融合定位 |
 | 8 | 控制 | [08_control](08_control/README.md) | C10B 串口驱动、速度请求、反馈、使能与停车 |
 | 9 | ROS 2 通信 | [09_communacation](09_communacation/README.md) | 消息定义、话题、XML 启动和端侧集成测试 |
+| 10 | 规划 | [10_planning](10_planning/README.md) | 局部避障和回到起始直线的速度预览 |
+| 11 | 可视化 | [11_visualization](11_visualization/README.md) | 轨迹、TF、RViz 和仿真结果 |
 
 ```
 data ──► prelabel ──► training ──► pruning ──► quantization ──► deploy (X5)
@@ -54,9 +58,11 @@ pathsentry-pipeline/
 ├── 05_quantization/     # 阶段5 量化与 RDK X5 转换（进行中）
 ├── 3rdlibrary/          # 各阶段共享的第三方 SDK 与运行库
 ├── 06_deploy/           # 阶段6 左目采集和推理，含 ROS 2 入口和原性能测试工具
-├── 07_location/         # 按感知帧输出定位 mock
+├── 07_location/         # 双目、轮速里程计和融合
 ├── 08_control/          # C10B C++ 驱动及 ROS 2 控制节点
 ├── 09_communacation/    # ROS 2 消息、启动文件和跨进程测试
+├── 10_planning/         # 局部规划和跟踪预览
+├── 11_visualization/    # 轨迹和仿真可视化
 ├── CMakeLists.txt       # 整车路径统一使用 pathsentry 包
 ├── package.xml
 ├── Makefile             # 部署、构建、测试和运行入口
@@ -105,7 +111,7 @@ pathsentry-pipeline/
 └──────────────┬─────────────────────────────────────────────────────┘
                ▼
 ┌────────────────────────────────────────────────────────────────────┐
-│ (6–9) X5：左目采集 → H2 推理 → 定位 mock → C10B 控制状态            │
+│ (6–11) X5 双目采集 → H2 与里程计 → 规划预览与轨迹显示            │
 │    通过 ROS 2 订阅传递，双目深度、融合与规划留待后续实现               │
 └────────────────────────────────────────────────────────────────────┘
 ```

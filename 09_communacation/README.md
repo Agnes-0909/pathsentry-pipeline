@@ -1,6 +1,33 @@
 # ROS 2 整车运行与验证
 
-仓库根目录是一个 ament_cmake 包 `pathsentry`。应用、驱动与测试均使用 C/C++，ROS 2 接口由 rosidl 生成。启动文件为 [pipeline.launch.xml](launch/pipeline.launch.xml)。原训练、量化和独立性能评测可以继续单独使用。
+仓库根目录是一个 ament_cmake 包 `pathsentry`。应用、驱动与测试均使用 C/C++，ROS 2 接口由 rosidl 生成。双目预览使用 [stereo.launch.xml](launch/stereo.launch.xml)，单目回归使用 [pipeline.launch.xml](launch/pipeline.launch.xml)。原训练、量化和独立性能评测可以继续单独使用。
+
+## 双目与 C10B 只读联调
+
+X5 需要 OpenCV 开发库（core、imgproc、imgcodecs、calib3d、video）和 ROS 2 Humble 的 nav_msgs、tf2_msgs。使用下方部署命令更新源文件。下列命令从 X5 的 `/opt/cv_pipeline/ros2` 执行，硬件任务必须逐个运行。
+
+| 命令 | 动作 |
+|---|---|
+| `make test` | 构建、安装和八项 CTest，使用合成图和虚拟串口 |
+| `make check-stereo` | 再跑真实双目、H2、VO、融合和规划，不要求串口 |
+| `make check-feedback` | 同上，域 0 只订阅现有服务的 `/c10b/velocity`，额外检查轮速覆盖率 |
+| `make stereo` | 域 73 启动双目预览，可订阅 `/pathsentry/control/velocity` |
+| `make stereo-c10b` | 域 0 启动双目预览，从现有服务接收反馈，不打开串口 |
+
+双目命令不启动 control_node。其他终端需使用相同域号，在本机启用 ROS 2 环境。查看欧拉偏航可由平面四元数计算 2·atan2(z,w)。
+
+```bash
+cd /opt/cv_pipeline/ros2
+source /opt/ros/humble/setup.bash
+source install/share/pathsentry/local_setup.bash
+export ROS_DOMAIN_ID=0 ROS_LOCALHOST_ONLY=1
+ros2 topic echo /pathsentry/location/state --once
+ros2 topic echo /pathsentry/planning/status --once
+```
+
+[定位](../07_location/README.md)包含帧匹配、时间和坐标系说明。[规划](../10_planning/README.md)包含预览接口和停止条件。详见[双目验证](STEREO_REPORT.md)。
+
+## 原单目链路
 
 ```mermaid
 flowchart LR
@@ -72,10 +99,10 @@ ros2 topic echo /pathsentry/control/status --once
 | `location/state` | [Location](msg/Location.msg) | location_mock → c10b_control，见[定位协议](../07_location/README.md) |
 | `control/request` | geometry_msgs/msg/TwistStamped | 外部指令源 → c10b_control |
 | `control/status` | [ControlStatus](msg/ControlStatus.msg) | c10b_control → 监视程序，20 Hz |
-| `control/velocity` | geometry_msgs/msg/TwistStamped | c10b_control → 反馈订阅者，最多 20 Hz |
+| `control/velocity` | geometry_msgs/msg/TwistStamped | c10b_control → 反馈订阅者，有新反馈才发布 |
 | `control/arm`, `control/stop` | std_srvs/srv/SetBool、std_srvs/srv/Trigger | 调用者 → c10b_control，见[控制约束](../08_control/README.md) |
 
-**采集与推理**共用一个进程、单线程 executor 和 ROS 2 进程内订阅。类型适配器在本进程附带 VSE 帧所有权，BPU 使用已映射的 NV12 输入。推理结束或旧样本被覆盖后归还缓冲区。跨进程观察者只收到帧元数据，无法通过发送物理地址、FD 或元数据触发推理。需要跨进程回放时从 `perception/result` 接入。
+**采集与推理**共用一个进程、单线程 executor 和 ROS 2 进程内订阅。类型适配器在本进程附带 VSE 帧所有权，BPU 使用已映射的 NV12 输入。推理结束或旧样本被覆盖后归还缓冲区。单目模式跨进程观察者只收到帧元数据，无法通过发送物理地址、FD 或元数据触发推理。需要跨进程回放时从 `perception/result` 接入。
 
 **感知数据**中 `source.header.frame_id=left_camera_optical_frame`，时间戳取成功拿到图像时的 ROS 时间。相机帧号可跳号。每条结果最多含 100 个 [Detection](msg/Detection.msg)，类别依模型，坐标是 960×832 输入中的 xyxy 像素。掩码固定为 240×208，行优先，0 为背景，255 为前景。恢复原图坐标使用 `x_raw=x*1088/960` 和 `y_raw=169+y*942/832`。`infer_ms` 与 `post_ms` 分别表示推理及后处理耗时。
 

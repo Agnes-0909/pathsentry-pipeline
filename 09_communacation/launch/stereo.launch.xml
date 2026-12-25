@@ -1,0 +1,14 @@
+<launch>
+  <arg name="velocity" default="control/velocity" description="Read-only C10B feedback topic"/>
+  <group>
+    <push-ros-namespace namespace="pathsentry"/>
+    <node pkg="pathsentry" exec="fusion_node" output="screen" on_exit="shutdown">
+      <remap from="control/velocity" to="$(var velocity)"/>
+    </node>
+    <node pkg="pathsentry" exec="planner_node" output="screen" on_exit="shutdown"/>
+    <node pkg="pathsentry" exec="visual_node" output="screen" on_exit="shutdown"/>
+    <node pkg="pathsentry" exec="perception_node" output="screen" on_exit="shutdown">
+      <param name="stereo" value="true"/>
+    </node>
+  </group>
+</launch>
