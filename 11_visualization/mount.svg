@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="660" viewBox="0 0 1280 660">
+<title>R3 mini 与 GS130W 安装尺寸</title>
+<desc>后轴中点向地面的投影为原点，镜头中点向前 200 毫米，离地 100 毫米，光轴水平。</desc>
+<defs>
+  <style>
+    text{font-family:system-ui,sans-serif;fill:#243d59;font-size:18px}
+    .big{font-size:27px;font-weight:650}.heading{font-size:21px;font-weight:600}
+    .note{font-size:16px;fill:#526982}.measured{fill:#007969;font-weight:600}
+    .dim,.real{fill:none;stroke:#4c6f93;stroke-width:1.6}
+    .real{stroke:#007969;stroke-width:2}
+    .dash{stroke-dasharray:5 5;stroke:#7391aa;stroke-width:1.2;fill:none}
+  </style>
+  <g id="wheel">
+    <rect x="-60" y="-23" width="120" height="46" rx="11" fill="#29435c"/>
+    <path d="M-39 -15v30M-22 -15v30M-5 -15v30M12 -15v30M29 -15v30M46 -15v30" stroke="#57708a" stroke-width="4"/>
+  </g>
+  <g id="tire">
+    <circle r="60" fill="#29435c"/><circle r="39" fill="#607f9b"/>
+    <circle r="29" fill="#c5d4df"/><circle r="8" fill="#29435c"/>
+  </g>
+</defs>
+<rect width="1280" height="660" fill="#f4f7fa"/>
+<text x="42" y="47" class="big">R3 mini 阿克曼底盘与 GS130W 双目安装</text>
+<text x="1238" y="45" text-anchor="end" class="note">单位 mm　·　车头朝右</text>
+<rect x="26" y="74" width="606" height="514" rx="14" fill="white"/>
+<rect x="648" y="74" width="606" height="514" rx="14" fill="white"/>
+<text x="48" y="110" class="heading">俯视</text>
+<text x="671" y="110" class="heading">侧视</text>
+<!-- Plan view, scale 1.8 px/mm. Rear axle at (178,335). -->
+<g transform="translate(178 335)">
+  <rect x="-61.2" y="-171" width="491.4" height="342" class="dash" rx="4"/>
+  <rect x="-55.8" y="-102.6" width="413.5" height="205.2" rx="18" fill="#dce7f0"/>
+  <rect x="358" y="-110" width="72" height="220" rx="14" fill="#e7edf3"/>
+  <use href="#wheel" y="-145.8"/><use href="#wheel" y="145.8"/>
+  <use href="#wheel" x="259.2" y="-145.8"/><use href="#wheel" x="259.2" y="145.8"/>
+  <path class="dash" d="M0 -171V171 M259.2 -171V171 M-61 0H430"/>
+  <rect x="345" y="-130" width="21" height="260" rx="6" fill="#007969"/>
+  <rect x="357" y="-83" width="13" height="22" rx="4" fill="#59bdab"/>
+  <rect x="357" y="61" width="13" height="22" rx="4" fill="#59bdab"/>
+  <path class="real" d="M0 0H360M0 -9V9M360 -9V9"/>
+  <circle r="5" fill="#007969"/><circle cx="360" r="5" fill="#007969"/>
+  <text x="180" y="-14" text-anchor="middle" class="measured">相机前移 200</text>
+  <text x="12" y="30" class="note">后轴中心</text>
+  <text x="246" y="30" text-anchor="end" class="note">前轴</text>
+  <path class="dim" d="M-73 -171h-22m11 0V171m-11 0h22 M0 184v26m0 -13h259.2m0 -13v26"/>
+  <text transform="translate(-96 0) rotate(-90)" text-anchor="middle">静态宽度 190</text>
+  <text x="129.6" y="225" text-anchor="middle">轴距 144</text>
+</g>
+<!-- Side view, rear axle ground projection at (805,450). -->
+<g transform="translate(805 450)">
+  <path d="M-121 0H427" stroke="#8195a8" stroke-width="2"/>
+  <rect x="-56" y="-100" width="414" height="54" rx="11" fill="#c7d8e6"/>
+  <rect x="336" y="-79" width="94" height="36" rx="6" fill="#dae6ed"/>
+  <path d="M316 -95v-44h31v-37" stroke="#87a1b8" fill="none" stroke-width="12"/>
+  <use href="#tire" y="-60.3"/><use href="#tire" x="259.2" y="-60.3"/>
+  <rect x="323" y="-212" width="37" height="58" rx="7" fill="#007969"/>
+  <circle cx="360" cy="-180" r="10" fill="#59bdab"/>
+  <path class="real" d="M360 -180h68m-10 -6 10 6 -10 6"/>
+  <text x="341" y="-232" text-anchor="middle" class="measured">平视 0°</text>
+  <path class="dash" d="M-104 -180H320M0 -60V28M360 -179V0"/>
+  <path class="real" d="M-115 -180h22m-11 0V0m-11 0h22"/>
+  <text transform="translate(-117 -90) rotate(-90)" text-anchor="middle" class="measured">离地 100</text>
+  <circle r="5" fill="#007969"/>
+  <text x="-6" y="27" text-anchor="end" class="note">地面原点</text>
+  <path class="dim" d="M-61 43v24M-61 55H430M0 43v24M430 43v24"/>
+  <text x="-31" y="91" text-anchor="middle">34</text>
+  <text x="215" y="91" text-anchor="middle">后轴至前缘 239</text>
+</g>
+<text x="44" y="629" class="measured">绿色为用户实测</text>
+<text x="234" y="629" class="note">其余尺寸来自参考固件和底盘模型。相机暂按居中安装，车体外廓包含前防撞棉，不含外接线缆。</text>
+</svg>

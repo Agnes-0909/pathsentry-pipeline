@@ -1,4 +1,5 @@
 #include "logger.hpp"
+#include "vin_clock.hpp"
 #include "result_writer.hpp"
 #include <cassert>
 #include <filesystem>
@@ -11,7 +12,24 @@ static std::string read(const std::filesystem::path& path){
   std::ifstream stream(path,std::ios::binary);
   return {std::istreambuf_iterator<char>(stream),std::istreambuf_iterator<char>()};
 }
+static void checkVinClock() {
+  timespec before{};
+  assert(clock_gettime(CLOCK_MONOTONIC_RAW, &before) == 0);
+  const auto raw = std::uint64_t(before.tv_sec) * 1000000000ULL + before.tv_nsec;
+  const auto age = vinAgeNs(raw - 25000000ULL);
+  assert(age >= 25000000LL && age < 1000000000LL);
+  for (auto invalid : {0ULL, raw + 2000000000ULL, raw - 1000000001ULL}) {
+    bool rejected = false;
+    try {
+      vinAgeNs(invalid);
+    } catch (const std::runtime_error&) {
+      rejected = true;
+    }
+    assert(rejected);
+  }
+}
 int main(){
+  checkVinClock();
   const auto dir=std::filesystem::temp_directory_path()/("cv-worker-test-"+std::to_string(getpid()));
   std::filesystem::create_directories(dir);
   {

@@ -16,7 +16,7 @@ cd /opt/cv_pipeline/ros2
 make stereo-c10b
 ```
 
-此命令订阅原有 C10B 服务的轮速，启动双目、H2、定位和规划预览。没有电控时用 `make stereo` 观察纯视觉结果。相机参数已从本机 EEPROM 读取，车身尺寸和安装位姿仍为模拟值。预览只发布到 `/pathsentry/planning/preview`，不启动串口控制节点。保留 `make run` 用于单目和定位 mock 回归。
+此命令订阅原有 C10B 服务的轮速，启动双目、H2、定位和规划预览。没有电控时用 `make stereo` 观察纯视觉结果。双目内外参来自本机 EEPROM。安装参数按前移 200 mm、镜头离地 100 mm 和水平安装设置，车体使用 R3 mini 标称几何。侧移、偏航、横滚和轮速比例尚未实测，保留预览联锁。详见[参数来源与示意图](07_location/calibration/GEOMETRY.md)。预览只发布到 `/pathsentry/planning/preview`，不启动串口控制节点。保留 `make run` 用于单目和定位 mock 回归。
 
 Mac 端执行 `make deploy` 更新源码。在 X5 运行 `make check-feedback` 构建并验证。各模式独占相机，切换前先退出原进程。详见[双目验证记录](09_communacation/STEREO_REPORT.md)和[仿真轨迹](11_visualization/bypass.svg)。
 

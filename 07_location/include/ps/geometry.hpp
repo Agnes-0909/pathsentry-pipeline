@@ -22,8 +22,9 @@ inline Pose relative(Pose a, Pose b) {
 }
 struct Vehicle {
   bool mock;
-  double forward, left, height, pitch, yaw, roll, base, width, front, rear, radius, linear_scale,
-      yaw_scale;
+  double forward, left, height, pitch, yaw, roll;
+  double base, track, diameter, width, front, rear, radius;
+  double linear_scale, yaw_scale;
   explicit Vehicle(const std::string& filename) {
     cv::FileStorage f(filename, cv::FileStorage::READ);
     auto get = [&](const char* key) {
@@ -40,15 +41,26 @@ struct Vehicle {
     yaw = get("yaw_left_deg") * rad;
     roll = get("roll_deg") * rad;
     base = get("wheelbase");
+    track = get("wheel_track");
+    diameter = get("wheel_diameter");
+    const double min_angle = get("right_wheel_min_rad");
+    const double max_angle = get("right_wheel_max_rad");
     width = get("width");
     front = get("front");
     rear = get("rear");
     radius = get("min_radius");
     linear_scale = get("wheel_linear_scale");
     yaw_scale = get("wheel_yaw_scale");
-    if (height <= 0 || base <= 0 || width <= 0 || front < base || rear < 0 || radius <= 0 ||
+    if (height <= 0 || base <= 0 || track <= 0 || diameter <= 0 || width < track ||
+        front < base + diameter / 2 || rear < diameter / 2 || radius <= track / 2 ||
+        min_angle <= -CV_PI / 2 || min_angle >= 0 || max_angle <= 0 || max_angle >= CV_PI / 2 ||
         linear_scale <= 0 || yaw_scale == 0)
       throw std::runtime_error("invalid vehicle geometry");
+
+    // L150 maps signed rear-axle radius R to the right wheel via
+    // tan(angle) = wheelbase / (R + track/2). Use one feasible bound for both turns.
+    radius = std::max({radius, base / std::tan(max_angle) - track / 2,
+                       base / std::tan(-min_angle) + track / 2});
   }
 };
 }  // namespace ps

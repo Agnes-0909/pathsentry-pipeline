@@ -14,7 +14,7 @@ inline void plot(const Route& samples, const Route& plan, const Route& obstacles
 <rect width="1160" height="450" fill="#f7f9fc"/>
 <g font-family="system-ui,sans-serif" fill="#142639">
 <text x="50" y="50" font-size="26" font-weight="bold">避障后回归起始直线</text>
-<text x="50" y="80" font-size="16" fill="#47576b">运动学仿真　·　后轴中心　·　车身尺寸使用模拟值</text>
+<text x="50" y="80" font-size="16" fill="#47576b">运动学仿真　·　后轴中心　·　R3 mini 阿克曼底盘标称尺寸</text>
 <text x="1100" y="55" font-size="20" text-anchor="end">终点横向误差　)svg"
       << 1000 * std::abs(samples.back().y) << R"svg( mm</text>
 <rect x="70" y="109" width="1030" height="243" fill="white" rx="8"/>

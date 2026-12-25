@@ -1,17 +1,34 @@
 %YAML:1.0
 ---
-# MOCK ONLY. Distances in metres, from rear axle to stereo midpoint.
+# R3 mini Ackermann + GS130W (no IMU). See GEOMETRY.md for provenance.
+# Preview interlock. Keep set while alignment and wheel scales are unverified.
 mock: 1
-forward: 0.14
+
+# Measured stereo midpoint relative to the ground projection of the rear axle.
+# Metres, positive x forward. Height is lens centre above ground.
+forward: 0.200
+height: 0.100
+pitch_down_deg: 0.
+# Assumed centred and square to the chassis. Not measured from the photos.
 left: 0.0
-height: 0.16
-pitch_down_deg: 8.
 yaw_left_deg: 0.
 roll_deg: 0.
-wheelbase: 0.16
-width: 0.20
-front: 0.24
-rear: 0.06
-min_radius: 0.50
+
+# L150 standard-library Ackermann reference, metres. Speeds are already SI.
+wheelbase: 0.144
+wheel_track: 0.162
+wheel_diameter: 0.067
+min_radius: 0.350
+# Firmware limits on right front wheel angle (rad), not steering servo PWM.
+right_wheel_min_rad: -0.49
+right_wheel_max_rad: 0.32
+
+# Static CAD envelope rounded outwards, including the front foam bumper.
+# Extents measured from rear axle, independent of the planner clearance.
+width: 0.190
+front: 0.239
+rear: 0.034
+
+# Unverified until measured against independent motion references.
 wheel_linear_scale: 1.
 wheel_yaw_scale: 1.

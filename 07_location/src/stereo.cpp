@@ -138,6 +138,49 @@ Observation Odometry::estimate(const std::vector<Point3f>& prior, const std::vec
   o.tracking = true;
   return o;
 }
+
+// Rectified images can have tens of pixels of parallax at desk distances.
+// Seed each corner with a zero-mean normalized correlation search along its
+// scanline. LK subsequently refines both x and y without an epipolar constraint.
+static int disparitySeed(const Mat& l, const Mat& r, int x, int y) {
+  constexpr int half = 4, size = 2 * half + 1, area = size * size;
+  constexpr int maxDisp = 100, minDisp = 3;
+  if (x < half + minDisp || x >= l.cols - half || y < half || y >= l.rows - half) return 0;
+  const int end = std::min(maxDisp, x - half);
+  int sum = 0, squares = 0;
+  for (int j = -half; j <= half; ++j) {
+    const auto* a = l.ptr<uchar>(y + j) + x - half;
+    for (int k = 0; k < size; ++k) {
+      sum += a[k];
+      squares += a[k] * a[k];
+    }
+  }
+  const int variance = area * squares - sum * sum;
+  if (variance < 9 * area * area) return 0;
+  float scores[maxDisp + 1]{};
+  int best = 0;
+  for (int d = minDisp; d <= end; ++d) {
+    int acc = 0, sq = 0, cross = 0;
+    for (int j = -half; j <= half; ++j) {
+      const auto* a = l.ptr<uchar>(y + j) + x - half;
+      const auto* b = r.ptr<uchar>(y + j) + x - half - d;
+      for (int k = 0; k < size; ++k) {
+        acc += b[k];
+        sq += b[k] * b[k];
+        cross += a[k] * b[k];
+      }
+    }
+    const int v = area * sq - acc * acc;
+    if (v < 9 * area * area) continue;
+    scores[d] = (area * cross - sum * acc) / std::sqrt(float(variance) * v);
+    if (scores[d] > scores[best]) best = d;
+  }
+  if (scores[best] < 0.85f) return 0;
+  for (int d = minDisp; d <= end; ++d)
+    if (std::abs(d - best) > 2 && scores[d] > scores[best] - 0.03f) return 0;
+  return best;
+}
+
 Observation Odometry::update(const Mat& l, const Mat& r, double stamp) {
   Observation o;
   double dt = stamp - last;
@@ -146,8 +189,8 @@ Observation Odometry::update(const Mat& l, const Mat& r, double stamp) {
   std::vector<float> error;
   const Size win(17, 17);
   TermCriteria term(TermCriteria::COUNT | TermCriteria::EPS, 16, 0.02);
-  std::vector<Mat> left, right;
-  buildOpticalFlowPyramid(l, left, win, 3);
+  std::vector<Mat> left;
+  buildOpticalFlowPyramid(l, left, win, 2);
   if (!pixels.empty() && dt > 0 && dt <= 0.35) {
     calcOpticalFlowPyrLK(previous, left, pixels, q, ok, error, win, 2, term);
     calcOpticalFlowPyrLK(left, previous, q, back, rev, error, win, 2, term);
@@ -162,12 +205,21 @@ Observation Odometry::update(const Mat& l, const Mat& r, double stamp) {
   last = stamp;
   pixels.clear();
   landmarks.clear();
+  std::vector<Point2f> corners;
+  goodFeaturesToTrack(l, corners, 420, 0.008, 12);
   p.clear();
-  goodFeaturesToTrack(l, p, 420, 0.008, 12);
+  q.clear();
+  for (auto pt : corners) {
+    int d = disparitySeed(l, r, cvRound(pt.x), cvRound(pt.y));
+    if (d == 0) continue;
+    p.push_back(pt);
+    q.emplace_back(pt.x - d, pt.y);
+  }
   if (!p.empty()) {
-    buildOpticalFlowPyramid(r, right, win, 3);
-    calcOpticalFlowPyrLK(left, right, p, q, ok, error, win, 3, term);
-    calcOpticalFlowPyrLK(right, left, q, back, rev, error, win, 3, term);
+    back = p;
+    const Size stereo_window(11, 11);
+    calcOpticalFlowPyrLK(l, r, p, q, ok, error, stereo_window, 0, term, OPTFLOW_USE_INITIAL_FLOW);
+    calcOpticalFlowPyrLK(r, l, q, back, rev, error, stereo_window, 0, term, OPTFLOW_USE_INITIAL_FLOW);
     std::vector<float> vertical;
     for (size_t i = 0; i < p.size(); ++i) {
       double d = p[i].x - q[i].x;

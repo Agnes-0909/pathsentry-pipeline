@@ -50,11 +50,57 @@ void stereo(const Stereo& s) {
   require(!depth.project(d, {{3, -80, -80, -60, -60}}).observed, "box without depth");
   d.setTo(-2);
   require(!depth.project(d, {}).observed, "blind camera");
+  // A close surface with a deliberately imperfect vertical registration.
+  // The scanline seed must not hide vertical residuals during 2D refinement.
+  cv::Mat near = cv::Mat::zeros(left.size(), left.type());
+  left(cv::Rect(64, 0, 576, 543)).copyTo(near(cv::Rect(0, 1, 576, 543)));
+  auto close = vo.update(left, near, .5);
+  require(close.matches > 50 && std::abs(close.vertical - 1.) < .1,
+          "large disparity or vertical residual lost");
+  std::cout << "near matches=" << close.matches << " vertical=" << close.vertical << std::endl;
   left.setTo(0);
   require(!vo.update(left, left, 1).tracking && !vo.update(left, left, 1.1).tracking,
           "texture loss");
   std::cout << "PnP inliers=" << res.inliers << " depth_m=" << s.baseline * s.focal / 24 << "\n";
 }
+void geometry(const Vehicle& car, const std::string& calibration) {
+  std::cout << "mount x=" << car.forward << " z=" << car.height << " pitch=" << car.pitch
+            << " wheelbase=" << car.base << " track=" << car.track
+            << " effective_radius=" << car.radius << std::endl;
+
+  // Check both steering directions against the reference right wheel limits.
+  for (double sign : {-1., 1.}) {
+    auto u = pursuit(car, {}, {{0, 0}, {0.1, sign * .3}});
+    require(u.v > 0 && u.w * sign > 0, "turn direction");
+    const double r = u.v / u.w;
+    const double angle = std::atan(car.base / (r + car.track / 2));
+    require(std::abs(r) >= .350 - 1e-8 && angle >= -.49 - 1e-8 && angle <= .32 + 1e-8,
+            "Ackermann right wheel saturation");
+  }
+
+  // A level optical axis should see the floor at v = cy + fy * h / Z.
+  // Use the measured ground height directly, without adding the wheel radius.
+  Vehicle level = car;
+  level.pitch = level.yaw = level.roll = 0;
+  Stereo st(calibration, level);
+  auto ground = st.point(319.5, 271.5 + st.focal * level.height, st.focal * st.baseline);
+  require(std::abs(ground.x - (level.forward + 1.)) < .005 &&
+              std::abs(ground.y - (level.left + st.baseline / 2)) < .006 &&
+              std::abs(ground.z) < .005,
+          "left lens position or ground projection");
+  cv::Mat floor(272, 320, CV_32F);
+  for (int row = 0; row < floor.rows; ++row)
+    floor.row(row).setTo((2 * row + .5 - 271.5) * st.baseline / level.height);
+  Depth depth(st);
+  auto scene = depth.project(floor, {});
+  require(scene.observed && scene.obstacles.empty(), "flat ground mistaken for obstacle");
+  floor(cv::Rect(140, 139, 40, 5)).setTo(st.focal * st.baseline);
+  scene = depth.project(floor, {});
+  require(scene.observed && !scene.obstacles.empty(), "raised object missed");
+  std::cout << "1m ground projection x=" << ground.x << " y=" << ground.y << " z=" << ground.z
+            << " obstacle_cells=" << scene.obstacles.size() << std::endl;
+}
+
 void odometry() {
   Wheels w;
   for (int i = 0; i <= 100; ++i) require(w.push(1 + i * 0.01, {.2, .3}), "wheel");
@@ -107,6 +153,7 @@ void simulation(const Vehicle& car, Pose p, const Route& obstacles, const std::s
 int main(int argc, char** argv) try {
   require(argc == 3, "expected vehicle and stereo YAML");
   Vehicle v(argv[1]);
+  geometry(v, argv[2]);
   stereo(Stereo(argv[2], v));
   odometry();
   simulation(v, {}, {}, "straight");

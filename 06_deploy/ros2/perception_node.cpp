@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "raw_head_runner.hpp"
+#include "vin_clock.hpp"
 #include "vio_pipeline.hpp"
 
 namespace ps {
@@ -102,14 +103,8 @@ class Camera : public rclcpp::Node {
     metadata.frame_number = buffer->frame.frameId();
     metadata.hardware_timestamp = buffer->frame.hardwareTimestamp();
     if (pairs_) {
-      // With VIN ts_src=0, image timestamps on this X5 are monotonic ns.
-      // Subtract acquisition age from ROS time before matching wheel samples.
-      auto steady_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                           std::chrono::steady_clock::now().time_since_epoch())
-                           .count();
-      const auto age = steady_ns - static_cast<int64_t>(metadata.hardware_timestamp);
-      if (age < 0 || age > 1000000000LL)
-        throw std::runtime_error("unexpected VIN clock or backlog");
+      // Convert only the elapsed time into the ROS clock domain.
+      const auto age = deploy::vinAgeNs(metadata.hardware_timestamp);
       metadata.header.stamp = now() - rclcpp::Duration::from_nanoseconds(age);
       auto m = std::make_unique<StereoPair>();
       m->source = metadata;
