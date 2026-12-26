@@ -1,6 +1,7 @@
 #include "vio_pipeline.hpp"
 
 #include "async_logger.hpp"
+#include "vin_clock.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -18,6 +19,7 @@
 
 #include "hb_camera_interface.h"
 #include "hbn_api.h"
+#include "hbn_isp_api.h"
 #include "vse_cfg.h"
 #include "vp_sensors.h"
 
@@ -228,6 +230,9 @@ class LeftVioPipeline::Impl {
 
   bool initialize() {
     if (initialized_) return true;
+    warmup_pairs_ = 0;
+    applied_exposure_.reset();
+    isp_failed_ = false;
     cloneSensorConfig(left_, left_host_);
     if (stereo_) {
       if (left_host_ != 0 && left_host_ != 2) {
@@ -286,9 +291,10 @@ class LeftVioPipeline::Impl {
     return acquire(left_, timeout_ms, frame);
   }
   bool acquireStereo(int ms, VseFrame& net, VseFrame& left, VseFrame& right) {
-    if (!stereo_) return false;
+    if (!stereo_ || isp_failed_) return false;
     // Discard the older buffer before fetching a replacement. Never join by frame
     // number alone: VIN counters start independently on the two hosts.
+    int drained = 0;
     for (int attempt = 0; attempt < 10; ++attempt) {
       if (!net.valid && !acquire(left_, ms, net, 0)) return false;
       if (!left.valid && !acquire(left_, ms, left, 1)) return false;
@@ -298,7 +304,30 @@ class LeftVioPipeline::Impl {
         last_error_ = "missing VSE timestamp";
         return false;
       }
-      if (a == b && net.id == left.id && (a > c ? a - c : c - a) <= 1000000) return true;
+      const auto skew = b > c ? b - c : c - b;
+      // Wait for both ISPs to produce frames before issuing control requests.
+      // Don't block on repeated SDK calls after a driver timeout.
+      if (attempt == 0) {
+        if (warmup_pairs_ < 5) {
+          ++warmup_pairs_;
+        } else if ((applied_exposure_ || skew > 500000) && !syncExposure()) {
+          isp_failed_ = true;
+          return false;
+        }
+      }
+      if (a == b && net.id == left.id && skew <= 1000000) {
+        // VSE produces 30 Hz into three buffers per output. A 15 Hz consumer
+        // can otherwise stay two frames behind. Drop complete triplets only,
+        // with at most two replacements, and preserve the actual VIN stamp.
+        if (drained < 2 && attempt < 9 && vinAgeNs(a) > 1000000000LL / 15) {
+          net.release();
+          left.release();
+          right.release();
+          ++drained;
+          continue;
+        }
+        return true;
+      }
       const auto newest = std::max({a, b, c});
       if (newest - a > 1000000 || a < b) net.release();
       if (newest - b > 1000000 || b < a) left.release();
@@ -327,6 +356,26 @@ class LeftVioPipeline::Impl {
   const std::string& lastError() const { return last_error_; }
 
  private:
+  // The SC132GS pair shares a trigger, but unequal exposure times shift the
+  // VIN timestamps. Follow the left ISP's AE for subsequent right-eye frames,
+  // including during resync. Always gate the current pair on its raw timestamps.
+  bool syncExposure() {
+    hbn_isp_exposure_attr_t exposure{};
+    if (!call("hbn_isp_get_exposure_attr",
+              hbn_isp_get_exposure_attr(left_.isp, &exposure), left_.host))
+      return false;
+    const auto& m = exposure.manual_attr;
+    if (applied_exposure_ && applied_exposure_->exp_time == m.exp_time &&
+        applied_exposure_->again == m.again && applied_exposure_->dgain == m.dgain &&
+        applied_exposure_->ispgain == m.ispgain) return true;
+    exposure.mode = HBN_ISP_MODE_MANUAL;
+    if (!call("hbn_isp_set_exposure_attr",
+              hbn_isp_set_exposure_attr(right_.isp, &exposure), right_.host))
+      return false;
+    applied_exposure_ = m;
+    return true;
+  }
+
   bool call(const char* operation, int ret, int host) {
     const std::string channel = "left";
     emit(ret == 0 ? LogLevel::kDebug : LogLevel::kError, "sdk_call", channel,
@@ -569,6 +618,9 @@ class LeftVioPipeline::Impl {
 
   int left_host_;
   bool stereo_;
+  int warmup_pairs_ = 0;
+  bool isp_failed_ = false;
+  std::optional<hbn_isp_exposure_manual_attr_t> applied_exposure_;
   Pipeline left_, right_;
   bool initialized_ = false;
   std::string last_error_;

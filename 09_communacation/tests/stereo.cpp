@@ -214,7 +214,9 @@ void test(const std::string& mode) {
   std::cout << std::endl;
   check(track > count / 2 && states >= count * 8 / 10 && tf > 0 && paths > 0, "odometry quality");
   check(dy >= 0 && dy < (sim ? 1. : .5), "rectification quality");
-  check(matched >= count / 6 && plans > 0, "missing synchronized depth");
+  // Sim deliberately corrupts every fifth H2 stamp. Even with those drops,
+  // producing depth only on alternate VO frames must fail this check.
+  check(3 * matched >= 2 * count && plans > 0, "insufficient synchronized depth coverage");
   check(reasons["stale"] * 2 < plans, "excessive depth latency");
   if (sim || c10b) check(wheel >= count * 7 / 10, "wheel feedback");
   check(n->count_publishers(ps::request) == 0, "unexpected actuator publisher");

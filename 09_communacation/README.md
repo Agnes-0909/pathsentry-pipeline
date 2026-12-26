@@ -9,6 +9,7 @@ X5 需要 OpenCV 开发库（core、imgproc、imgcodecs、calib3d、video）和 
 | 命令 | 动作 |
 |---|---|
 | `make test` | 构建、安装和八项 CTest，使用合成图和虚拟串口 |
+| `./build/test_stereo_sync` | X5 专项检查。构建后单独运行，仅打开双目，预热后以 15 Hz 连续检查 90 对原始时间戳、网络帧一致性和取图延迟 |
 | `make check-stereo` | 再跑真实双目、H2、VO、融合和规划，不要求串口 |
 | `make check-feedback` | 同上，域 0 只订阅现有服务的 `/c10b/velocity`，额外检查轮速覆盖率 |
 | `make stereo` | 域 73 启动双目预览，可订阅 `/pathsentry/control/velocity` |

@@ -74,9 +74,9 @@ class Vision : public rclcpp::Node {
     stereo.rectify(cv::Mat(544, 640, CV_8U, &in->left[0]), cv::Mat(544, 640, CV_8U, &in->right[0]),
                    l, r);
     // Bounded fork/join. No queue of stale images can build up on the X5.
-    std::future<cv::Mat> disparity;
-    if (count % 2 == 0)
-      disparity = std::async(std::launch::async, [this, l, r] { return depth.compute(l, r); });
+    // Plan on every processed VO frame. Decimation adds a full frame interval
+    // to the age of the most recent depth observation on the X5.
+    auto disparity = std::async(std::launch::async, [this, l, r] { return depth.compute(l, r); });
     auto obs = vo.update(l, r, a * 1e-9);
     Visual msg;
     msg.skew_ns = a > b ? a - b : b - a;
@@ -98,13 +98,12 @@ class Vision : public rclcpp::Node {
                   count + 1, (a > b ? a - b : b - a) * 0.001, obs.matches, obs.vertical,
                   obs.inliers, obs.tracking, (now() - start).seconds() * 1e3,
                   (now() - rclcpp::Time(src.header.stamp)).seconds() * 1e3);
-    if (count++ % 2 == 0) {
-      auto d = disparity.get();
-      std::lock_guard<std::mutex> guard(lock);
-      depths.push_back({src, std::move(d)});
-      if (depths.size() > 4) depths.pop_front();
-      join();
-    }
+    ++count;
+    auto d = disparity.get();
+    std::lock_guard<std::mutex> guard(lock);
+    depths.push_back({src, std::move(d)});
+    if (depths.size() > 4) depths.pop_front();
+    join();
   }
 
  public:

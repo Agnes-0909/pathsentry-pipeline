@@ -94,6 +94,11 @@ target_link_libraries(control_node c10b)
 install(DIRECTORY "${comm}/launch" DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
+  if(PATHSENTRY_X5)
+    # Explicit hardware test only. CTest must remain independent of the cameras.
+    add_executable(test_stereo_sync 06_deploy/tests/stereo_sync_x5.cpp)
+    target_link_libraries(test_stereo_sync PRIVATE x5_core)
+  endif()
   add_executable(test_navigation "${comm}/tests/navigation.cpp")
   target_include_directories(test_navigation PRIVATE 11_visualization)
   target_link_libraries(test_navigation PRIVATE planning)
