@@ -1,0 +1,12 @@
+PTY correction off=1 case=0 motion_frames=0 passed=1
+PTY correction off=0 case=12 motion_frames=0 passed=1
+PTY correction off=0 case=13 motion_frames=0 passed=1
+PTY correction off=0 case=14 motion_frames=0 passed=1
+PTY correction off=0 case=8 motion_frames=0 passed=1
+PTY correction off=0 case=6 motion_frames=0 passed=1
+PTY correction off=0 case=5 motion_frames=0 passed=1
+PTY correction off=0 case=11 motion_frames=0 passed=1
+PTY correction off=0 case=15 motion_frames=13 passed=1
+PTY correction off=0 case=4 motion_frames=27 passed=1
+pty_pose 0.542971 0.00439127 -0.03775 peak=0.0162745
+PTY correction off=0 case=0 motion_frames=136 passed=1

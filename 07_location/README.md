@@ -77,3 +77,5 @@ diff -u 07_location/calibration/gs130w.yaml build/gs130w-check.yaml
 ```
 
 程序按硬件时间排序，略过坏图和超时差的配对。每次丢失都会开始新 segment 并重置该段原点。比较里程时禁止跨段连线。更多数据见[验证记录](../09_communacation/STEREO_REPORT.md)。
+
+[实车闭环纠偏记录](reports/return60_20261226/README.md)对比了低速回线时的双目、轮速及融合轨迹。

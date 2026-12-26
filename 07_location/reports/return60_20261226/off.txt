@@ -1,0 +1,9 @@
+idle_check depth_frames=9 depth_sources=1 pose_frames=9 preview_frames=9 veto=0 depth_window_ms=560.313 peak_depth_age_ms=225.005
+correction_check depth_frames=16 depth_sources=1 pose_frames=16 preview_frames=15 veto=0 depth_window_ms=1021.36 peak_depth_age_ms=225.005
+matched=16 peak_ms=225.089 origin=0,0,0
+PASS OFF frames=156982..157001 rejected=0
+idle_check depth_frames=9 depth_sources=1 pose_frames=9 preview_frames=9 veto=0 depth_window_ms=527.578 peak_depth_age_ms=226.45
+correction_check depth_frames=17 depth_sources=1 pose_frames=17 preview_frames=17 veto=0 depth_window_ms=1058.86 peak_depth_age_ms=226.45
+matched=17 peak_ms=226.538 origin=0,0,0
+PASS OFF frames=160684..160703 rejected=0
+PASS OFF frames=162842..162852 rejected=0
