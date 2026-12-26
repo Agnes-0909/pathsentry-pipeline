@@ -19,6 +19,7 @@
 #include "arc_depth_window.hpp"
 #include "return_window.hpp"
 #include "distance_guard.hpp"
+#include "inspection_gate.hpp"
 
 namespace {
 using namespace std::chrono_literals;
@@ -71,10 +72,11 @@ State read_state(const std::string& text, bool sim) {
           bit("ready"), bit("stopped"), bit("enabled"), str("owner"), str("reason")};
 }
 
-int run(bool sim, const std::string& profile) {
-  const bool distance = profile == "distance" || profile == "distance_check";
+int run(bool sim, const std::string& profile, bool inspect) {
+  require(!inspect || (!sim && (profile == "idle" || profile == "route")), "invalid inspection");
+  const bool distance = profile == "distance" || profile == "distance_check" || (inspect && profile == "route");
   const bool correction = distance || profile == "correction" || profile == "correction_check";
-  const bool passive = profile == "distance_check" || profile == "off" || profile == "arc_check" || profile == "correction_check";
+  const bool passive = inspect || profile == "distance_check" || profile == "off" || profile == "arc_check" || profile == "correction_check";
   const std::string ns = distance ? "/pathsentry/distance/" : correction ? "/pathsentry/return60/" : "/pathsentry/";
   const bool continuous = profile == "continuous30";
   const int direction = profile == "arc_left" ? 1 : profile == "arc_right" ? -1 : 0;
@@ -82,7 +84,8 @@ int run(bool sim, const std::string& profile) {
   const bool bounded = correction || profile == "straight" || continuous || direction;
   const double duration = distance ? 55.0 : correction ? 8.5 : direction ? 3.0 : continuous ? 4.0 : 1.60;
   const double stop_distance = distance ? 3.70 : correction ? .56 : direction ? .18 : continuous ? .27 : .10;
-  auto node = rclcpp::Node::make_shared("c10b_bench");
+  auto node = rclcpp::Node::make_shared(inspect ? "distance_inspect" : "c10b_bench");
+  InspectionGate inspection;
   rclcpp::executors::SingleThreadedExecutor exec;
   exec.add_node(node);
   State s{};
@@ -217,6 +220,7 @@ int run(bool sim, const std::string& profile) {
   };
   auto sub = node->create_subscription<Status>("/c10b/status", 1, [&](const Status& msg) {
     auto next = read_state(msg.data, sim);
+    if (inspect) require(inspection.observe(next), "not stationary, switch changed or not idle");
     require(!s.frame || (next.generation == s.generation && next.frame >= s.frame &&
                          next.rejected == s.rejected), "feedback reset or bad frame");
     require(next.age >= 0 && next.age < 140 && std::abs(next.v) <= .18 &&
@@ -227,8 +231,12 @@ int run(bool sim, const std::string& profile) {
                 << next.reason << ' ' << next.age << '\n';
     s = next;
   });
-  auto arm = node->create_client<Arm>("/c10b/arm");
-  auto stop = node->create_client<Stop>("/c10b/stop");
+  // Inspection owns only subscriptions. It cannot send service requests or motion commands.
+  auto arm = inspect ? nullptr : node->create_client<Arm>("/c10b/arm");
+  auto stop = inspect ? nullptr : node->create_client<Stop>("/c10b/stop");
+  auto services_ready = [&] {
+    return inspect || (arm->service_is_ready() && stop->service_is_ready());
+  };
   auto pub = passive ? nullptr : node->create_publisher<Twist>("/cmd_vel", rclcpp::QoS(1).best_effort());
   auto check = [&] {
     require(rclcpp::ok() && s.frame && seconds() >= s.stamp &&
@@ -236,7 +244,7 @@ int run(bool sim, const std::string& profile) {
     require(sub->get_publisher_count() == 1 && node->count_publishers("/cmd_vel") ==
             (passive ? 0u : 1u) && (!pub || pub->get_subscription_count() == 1),
             "unexpected ROS endpoints");
-    require(s.enabled != passive, "motor switch");
+    if (!inspect) require(s.enabled != passive, "motor switch");
   };
   auto pump = [&] {
     exec.spin_some();
@@ -244,10 +252,10 @@ int run(bool sim, const std::string& profile) {
     std::this_thread::sleep_for(2ms);
   };
   auto until = Clock::now() + 4s;
-  while (Clock::now() < until && (!s.frame || !arm->service_is_ready() ||
-         !stop->service_is_ready() || (pub && !pub->get_subscription_count())))
+  while (Clock::now() < until && (!s.frame || !services_ready() ||
+          (pub && !pub->get_subscription_count())))
     exec.spin_once(20ms);
-  require(arm->service_is_ready() && stop->service_is_ready(), "services unavailable");
+  require(services_ready(), "services unavailable");
   const auto first = s.frame;
   until = Clock::now() + 1500ms;
   do {
@@ -291,7 +299,11 @@ int run(bool sim, const std::string& profile) {
     distance_fault(node->now().nanoseconds());
   check_preview();
   if (passive) {
-    std::cout << "PASS OFF frames=" << first << ".." << s.frame << " rejected=" << s.rejected << '\n';
+    if (inspect)
+      std::cout << "PASS INSPECT " << profile << " switch=" << (s.enabled ? "ON" : "OFF");
+    else
+      std::cout << "PASS OFF";
+    std::cout << " frames=" << first << ".." << s.frame << " rejected=" << s.rejected << '\n';
     return 0;
   }
   Twist cmd;
@@ -453,7 +465,8 @@ int main(int argc, char** argv) {
   const bool sim = mode == "--pty";
   const bool stand = profile == "off" || profile == "stop" || profile == "timeout" ||
                      profile == "positive" || profile == "negative";
-  const bool allowed = (stand && (sim || mode == "--attended-stand")) ||
+  const bool inspect = mode == "--inspect-distance" && (profile == "idle" || profile == "route");
+  const bool allowed = inspect || (stand && (sim || mode == "--attended-stand")) ||
                        ((profile == "distance" || profile == "distance_check") &&
                         (sim || mode == "--attended-distance")) ||
                        ((profile == "correction" || profile == "correction_check") &&
@@ -465,7 +478,7 @@ int main(int argc, char** argv) {
       env("ROS_DOMAIN_ID") != (sim ? "83" : "0")) return 1;
   rclcpp::init(0, nullptr);
   int code = 2;
-  try { code = run(sim, profile); }
+  try { code = run(sim, profile, inspect); }
   catch (const std::exception& e) { std::cerr << "FAIL " << e.what() << '\n'; }
   rclcpp::shutdown();
   return code;

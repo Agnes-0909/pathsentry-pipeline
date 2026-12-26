@@ -96,7 +96,21 @@ cmake --build build --target bench_pty -j1
 
 现场评估和调试优先使用 X5 实车双目、轮速、融合位姿、路径和停车回执，按采集时间关联。单独记录静止预检、实车带速行驶与离线复核结果。虚拟底盘仅用于软件回归，不能替代现场行驶验收。参见[双纸盒现场记录与第 2395 帧受阻复核](../10_planning/reports/distance3_20261226d/README.md)。
 
-[任务说明](../10_planning/README.md)中的距离模式与上一轮短程纠偏分开。X5 加载环境后执行 `cmake --build build --target bench_pty -j1`，再运行 `./build/bench_pty --distance`。这会启动隔离域 83 的真实规划节点、私有伪终端及底盘服务副本。虚拟场景的点由每次串口速度积分后实时生成。电机 OFF 且真实预览运行时，`./build/c10b_bench --attended-distance distance_check` 只读检查配对、路线终点和传感器连续性。
+[任务说明](../10_planning/README.md)中的距离模式与上一轮短程纠偏分开。X5 加载环境后执行 `cmake --build build --target bench_pty -j1`，再运行 `./build/bench_pty --distance`。这会启动隔离域 83 的真实规划节点、私有伪终端及底盘服务副本。虚拟场景的点由每次串口速度积分后实时生成。原有 `--attended-distance distance_check` 仍用于核实物理开关已处于 OFF。
+
+### 只读建图与路线检查
+
+在 X5 工程根目录加载 ROS 2、底盘和本工程环境，使用本机域 0。距离任务支持电机开关已在 ON 或 OFF 时建图。先让看护人员到车尾侧就位，保证车和纸盒静止且人已离开路线，再从当前后轴中心和车头方向建立新任务。切勿在运动中重建地图。
+
+```sh
+export ROS_DOMAIN_ID=0 ROS_LOCALHOST_ONLY=1
+cmake --build build --target c10b_bench
+./build/c10b_bench --inspect-distance idle && ros2 launch pathsentry distance.launch.xml target_distance_m:=3.0
+```
+
+在另一个同环境终端中执行 `./build/c10b_bench --inspect-distance route`。两项检查都只订阅反馈，不创建使能、停车服务客户端或速度发布者。每次检查要求开关状态稳定、未使能、空闲、停稳、轮速与目标均为零、没有速度发布者，ON 时还要求底盘就绪。发现状态变化则本次检查失败。`route` 额外检查实时深度、位姿、规划和指令预览的时间配对、有效性及终点。检查通过后进程即退出，不会启动行驶或自动重试。检查结果只代表采样时段。运动客户端仍独立核对开关、服务和传感器。
+
+如果开关操作期间有人经过，历史占用仍可能阻断路线。确认实物已经移走、车始终静止且没有运动任务时，可结束旧预览并按上述流程重新观测。不要删除行驶中的占用格。
 
 独立的[现场客户端](tests/c10b_bench.cpp)仅允许本次核对过的 3 m 终点。[路径检查](tests/distance_guard.hpp)要求有效实车定位和深度的帧号、采集时间对应，路径和速度预览也必须来自同一采集时间。拒绝来源冲突、错终点、空路径、失效或过期数据。前方另有近区占用否决。运动指令为 0.08 m/s，偏航角速度限制 ±0.15 rad/s，每次更新最多变化 0.06 rad/s。后轴 x 达到 2.97 m 时请求停车，原始反馈累计行程 3.70 m 或 55 秒也会请求停车。到站需复核停稳后的横偏不超过 5 cm、航向偏差不超过 5°，解除使能后不自动重试。
 
