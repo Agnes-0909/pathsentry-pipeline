@@ -1,4 +1,4 @@
-// Attended measurements only. No serial access or external command input.
+// Attended trials only. No serial access. Only distance mode takes matched planning input.
 // Floor mode requires physical containment and an operator at the power cutoff.
 #include <geometry_msgs/msg/twist.hpp>
 #include <pathsentry/msg/location.hpp>
@@ -18,6 +18,7 @@
 #include <thread>
 #include "arc_depth_window.hpp"
 #include "return_window.hpp"
+#include "distance_guard.hpp"
 
 namespace {
 using namespace std::chrono_literals;
@@ -71,15 +72,16 @@ State read_state(const std::string& text, bool sim) {
 }
 
 int run(bool sim, const std::string& profile) {
-  const bool correction = profile == "correction" || profile == "correction_check";
-  const bool passive = profile == "off" || profile == "arc_check" || profile == "correction_check";
-  const std::string ns = correction ? "/pathsentry/return60/" : "/pathsentry/";
+  const bool distance = profile == "distance" || profile == "distance_check";
+  const bool correction = distance || profile == "correction" || profile == "correction_check";
+  const bool passive = profile == "distance_check" || profile == "off" || profile == "arc_check" || profile == "correction_check";
+  const std::string ns = distance ? "/pathsentry/distance/" : correction ? "/pathsentry/return60/" : "/pathsentry/";
   const bool continuous = profile == "continuous30";
   const int direction = profile == "arc_left" ? 1 : profile == "arc_right" ? -1 : 0;
   const bool monitor_arc = correction || direction || profile == "arc_check";
   const bool bounded = correction || profile == "straight" || continuous || direction;
-  const double duration = correction ? 8.5 : direction ? 3.0 : continuous ? 4.0 : 1.60;
-  const double stop_distance = correction ? .56 : direction ? .18 : continuous ? .27 : .10;
+  const double duration = distance ? 55.0 : correction ? 8.5 : direction ? 3.0 : continuous ? 4.0 : 1.60;
+  const double stop_distance = distance ? 3.70 : correction ? .56 : direction ? .18 : continuous ? .27 : .10;
   auto node = rclcpp::Node::make_shared("c10b_bench");
   rclcpp::executors::SingleThreadedExecutor exec;
   exec.add_node(node);
@@ -99,6 +101,8 @@ int run(bool sim, const std::string& profile) {
   int clouds = 0;
   ArcDepthWindow depth_window;
   ReturnWindow line;
+  DistanceGuard guard;
+  if(distance) guard.subscribe(*node,ns);
   double x0 = 0, y0 = 0, yaw0 = 0;
   if (monitor_arc) {
     // A clear planner preview might propose a different path. Veto the
@@ -110,9 +114,16 @@ int run(bool sim, const std::string& profile) {
               !m.observed || m.is_mock == correction || m.header.frame_id != "base_link") veto = true;
           if (correction && !line.observe(stamp,node->now().nanoseconds(),m.source_frame,nullptr))
             veto = true;
+          if(distance)guard.paired(line,stamp,node->now().nanoseconds());
           for (auto p : m.points)
             if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
-                (p.x >= -.08 && p.x <= .72 && std::abs(p.y) <= .43)) veto = true;
+                (p.x >= (distance ? -.16 : -.08) && p.x <= (distance ? .39 : .72) &&
+                 std::abs(p.y) <= (distance ? .23 : .43))) veto = true;
+          if(distance && clouds%3==0) {
+            std::cout<<"scan "<<stamp<<' '<<m.source_frame<<' '<<m.observed;
+            for(const auto& q:m.points)std::cout<<' '<<q.x<<' '<<q.y;
+            std::cout<<'\n';
+          }
           ++clouds;
         });
   }
@@ -133,9 +144,11 @@ int run(bool sim, const std::string& profile) {
             if (m.header.frame_id!="odom" || m.child_frame_id!="base_link" ||
                 m.hardware_timestamp<=line.hardware || age>=ArcDepthWindow::max_age ||
                 !(std::abs(std::hypot(q.z,q.w)-1.)<.001 && q.x==0 && q.y==0 && p.position.z==0 &&
-                  z.x>-.012 && z.x<.66 && std::abs(z.y)<.075 && std::abs(z.yaw)<.25) ||
+                  z.x>-.012 && z.x<(distance ? 3.07 : .66) &&
+                  std::abs(z.y)<(distance ? .72 : .075) && std::abs(z.yaw)<(distance ? .92 : .25)) ||
                 !line.observe(stamp,node->now().nanoseconds(),m.source_frame,&z)) veto=true;
             line.hardware=m.hardware_timestamp;
+            if(distance)guard.paired(line,stamp,node->now().nanoseconds());
           } else if (monitor_arc) {
             const auto& p = m.pose.pose;
             const double yaw = 2 * std::atan2(p.orientation.z,p.orientation.w);
@@ -172,6 +185,7 @@ int run(bool sim, const std::string& profile) {
     if (correction) {
       require(line.ready(node->now().nanoseconds()),"missing or stale paired depth and location");
       require(start || line.centred(),"start pose shifted");
+      if(distance)require(guard.ready(node->now().nanoseconds()),"invalid path, command or pairing");
       require(node->count_publishers(ns+"planning/trial_command")==0 &&
               node->count_publishers(ns+"control/request")==0, "other command input");
     }
@@ -234,15 +248,18 @@ int run(bool sim, const std::string& profile) {
     };
     diagnostic("idle_check");
     const auto deadline = Clock::now() + 3500ms;
-    while (!veto && (clouds < 5 || paired_frames < 5 || clear_frames < 5 ||
+    while (!veto && !guard.fault && (clouds < 5 || paired_frames < 5 || clear_frames < 5 ||
                      !depth_window.ready(node->now().nanoseconds()) ||
-                     (correction && !line.ready(node->now().nanoseconds()))) &&
+                     (correction && !line.ready(node->now().nanoseconds())) ||
+                     (distance && !guard.ready(node->now().nanoseconds()))) &&
            Clock::now() < deadline) {
       pump();
       require(!s.armed && s.owner=="idle" && !s.target && !s.turn && s.zero() &&
               s.stopped && (passive || s.ready), "idle state changed during discovery");
     }
-    diagnostic(correction ? "correction_check" : "arc_check");
+    diagnostic(distance ? "distance_check" : correction ? "correction_check" : "arc_check");
+    if(distance)std::cout<<"route_frames="<<guard.count<<" route_fault="<<guard.fault
+                         <<" route_peak_ms="<<guard.valid.worst_age*1.e-6<<'\n';
     if (correction)
       std::cout << "matched=" << line.count << " peak_ms=" << line.paired.worst_age*1.e-6
                 << " origin=" << line.current.x << ',' << line.current.y << ',' << line.current.yaw
@@ -283,6 +300,9 @@ int run(bool sim, const std::string& profile) {
     // One fixed run. No retry or automatic re-arm.
     while (seconds() < start + duration) {
       pump();
+      // Stop immediately on the matching terminal pose even if the zero
+      // preview has already arrived. Only a settled pose can confirm success.
+      if(distance && line.current.x>=DistanceGuard::target-.030)break;
       check_preview();
       require(s.armed && s.owner == "ros" && s.v >= -.02, "motion interrupted");
       if (s.stamp > start + .15) {
@@ -302,7 +322,7 @@ int run(bool sim, const std::string& profile) {
           if (s.v > .02) last_roll = s.stamp;
           yaw += .5 * (s.w + previous_yaw_rate) * dt;
           previous_yaw_rate = s.w;
-          const bool turn_ok = correction ? std::abs(yaw)<.32 :
+          const bool turn_ok = distance ? std::abs(yaw)<1.20 : correction ? std::abs(yaw)<.32 :
                                direction ? (direction*yaw > -.085 && direction*yaw < .55) :
                                            (std::abs(yaw) < .14 && std::abs(s.w) < .50);
           require(turn_ok && s.v < .135,
@@ -312,8 +332,11 @@ int run(bool sim, const std::string& profile) {
         observed_at = s.stamp;
         previous_speed = s.v;
         // An additional early stop, never a substitute for the timed limit or manual cutoff.
-        if (travel >= stop_distance || (correction && line.current.x>=.57)) break;
-        if (correction)
+        if (travel >= stop_distance || (!distance && correction && line.current.x>=.57)) break;
+        if (distance) {
+          require(line.current.x-travel<.16 && travel-line.current.x<.76 &&
+                  std::abs(yaw-line.current.yaw)<.50,"distance wheel disagreement");
+        } else if (correction)
           require(std::abs(travel-line.current.x)<.07 && std::abs(yaw-line.current.yaw)<.15,
                   "pose and wheel disagreement");
       }
@@ -324,12 +347,12 @@ int run(bool sim, const std::string& profile) {
       if (now >= next && now < start + duration) {
         if (correction) {
           const auto p=line.current;
-          cmd.angular.z=line.command(travel,cmd.angular.z);
+          cmd.angular.z=distance ? guard.command(cmd.angular.z) : line.command(travel,cmd.angular.z);
           require(std::isfinite(cmd.angular.z) && std::abs(cmd.angular.z)<=.15,"turn bound");
           sent.emplace_back(now,cmd.angular.z);
           std::cout << "steer " << now-start << ' ' << line.paired.last << ' '
                     << p.x << ' ' << p.y << ' ' << p.yaw << ' ' << cmd.angular.z
-                    << ' ' << line.returning << '\n';
+                    << ' ' << (distance ? guard.valid.last : int64_t(line.returning)) << '\n';
         }
         if ((direction || correction) && !last)
           std::cout << "first_command_ns " << node->now().nanoseconds() << '\n';
@@ -360,10 +383,18 @@ int run(bool sim, const std::string& profile) {
       else if (++zeros == 1) zero_since = s.stamp;
       if (s.stopped && zeros >= 12 && s.stamp - event >= 1.4) {
         require(moved, "no sustained motion");
+        if(distance){
+          const auto& p=line.current;
+          std::cout<<"terminal x="<<p.x<<" y="<<p.y<<" yaw="<<p.yaw<<" route_frames="
+                   <<guard.count<<" peak_ms="<<guard.valid.worst_age*1.e-6<<'\n';
+          require(DistanceGuard::at_goal(p) && travel<stop_distance && event-start<duration &&
+                  line.ready(node->now().nanoseconds()) && !depth_window.failed,
+                  "stopped outside target or measurement lost");
+        }
         if (bounded)
           std::cout << profile << " request_s=" << event - start << " raw_m_at_stop=" << travel
                     << " cause=" << (travel >= stop_distance ? "distance" :
-                                      correction && line.current.x>=.57 ? "pose" : "time") << '\n';
+                                      distance ? "goal" : correction && line.current.x>=.57 ? "pose" : "time") << '\n';
         std::cout << "PASS " << profile << " disarm_ms=" << 1000 * disarm
                   << " stable_zero_start_ms=" << 1000 * (zero_since - event)
                   << " zero_samples=" << zeros << " rejected=" << s.rejected << '\n';
@@ -393,6 +424,8 @@ int main(int argc, char** argv) {
   const bool stand = profile == "off" || profile == "stop" || profile == "timeout" ||
                      profile == "positive" || profile == "negative";
   const bool allowed = (stand && (sim || mode == "--attended-stand")) ||
+                       ((profile == "distance" || profile == "distance_check") &&
+                        (sim || mode == "--attended-distance")) ||
                        ((profile == "correction" || profile == "correction_check") &&
                         (sim || mode == "--attended-return60")) ||
                        ((profile == "straight" || profile == "continuous30" || profile == "arc_check" ||

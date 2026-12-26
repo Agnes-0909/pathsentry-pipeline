@@ -1,0 +1,23 @@
+<launch>
+  <arg name="target_distance_m" default="3.0" description="Rear axle displacement along the original heading, metres"/>
+  <!-- Attended finite-course sensing only. Does not arm or launch a drive client. -->
+  <group>
+    <push-ros-namespace namespace="pathsentry/distance"/>
+    <node pkg="pathsentry" exec="fusion_node" output="screen" on_exit="shutdown">
+      <param name="distance_trial" value="true" type="bool"/>
+      <remap from="control/velocity" to="/c10b/velocity"/>
+      <remap from="/tf" to="/pathsentry/distance/tf"/>
+    </node>
+    <node pkg="pathsentry" exec="planner_node" output="screen" on_exit="shutdown">
+      <param name="target_distance_m" value="$(var target_distance_m)" type="float"/>
+      <param name="distance_trial" value="true" type="bool"/>
+    </node>
+    <node pkg="pathsentry" exec="visual_node" output="screen" on_exit="shutdown">
+      <param name="distance_trial" value="true" type="bool"/>
+    </node>
+    <node pkg="pathsentry" exec="perception_node" output="screen" on_exit="shutdown">
+      <param name="stereo" value="true"/>
+      <param name="stereo_hz" value="15"/>
+    </node>
+  </group>
+</launch>

@@ -7,6 +7,7 @@
 #include <std_msgs/msg/string.hpp>
 
 #include "ps/line_trial.hpp"
+#include "ps/distance_task.hpp"
 #include "ps/ros_util.hpp"
 
 namespace ps {
@@ -20,6 +21,7 @@ class Preview : public rclcpp::Node {
   Planner planner{car, correction ? .70 : std::numeric_limits<double>::infinity(),
                   correction ? .05 : 0.};
   std::optional<LineTrial> trial;
+  std::optional<DistanceTask> distance;
   std::deque<Location> states;
   std::deque<Obstacles::ConstSharedPtr> clouds;
   int64_t processed = 0;
@@ -46,7 +48,7 @@ class Preview : public rclcpp::Node {
       path.poses.push_back(m);
     }
     paths->publish(path);
-    auto u = trial ? trial->track(pose,route) : pursuit(car,pose,route);
+    auto u = distance ? distance->track(pose,route) : trial ? trial->track(pose,route) : pursuit(car,pose,route);
     Twist m;
     m.header = header;
     m.header.frame_id = "base_link";
@@ -63,18 +65,29 @@ class Preview : public rclcpp::Node {
   void plan(const Location& state, const Obstacles& cloud) {
     auto h = state.header;
     double age = (now() - rclcpp::Time(h.stamp)).seconds();
-    if (!(age >= 0 && age < 0.35)) return output(h, "stale");
+    if (!(age >= 0 && age < (distance ? .25 : .35))) return output(h, "stale");
     if (state.is_mock != car.mock || cloud.is_mock != car.mock || h.frame_id != "odom" ||
         state.child_frame_id != "base_link" || cloud.header.frame_id != "base_link" ||
-        !state.tracking || state.vision_rejected || ((trial || correction) && !state.wheel_available) ||
+        !state.tracking || state.vision_rejected || ((trial || correction || distance) && !state.wheel_available) ||
         (!car.mock && !state.valid))
       return output(h, "localization_unavailable");
     if (!cloud.observed) return output(h, "depth_unknown");
     auto p = planar(state.pose.pose);
     Route world;
     for (auto q : cloud.points) {
-      if (!std::isfinite(q.x) || !std::isfinite(q.y)) return output(h, "invalid_obstacle");
+      if (!std::isfinite(q.x) || !std::isfinite(q.y) || !std::isfinite(q.z)) return output(h, "invalid_obstacle");
       world.push_back(compose(p, {q.x, q.y, 0}));
+    }
+    if (distance) {
+      auto route = distance->plan(p,world);
+      if ((now()-rclcpp::Time(h.stamp)).seconds() >= .25) return output(h,"stale");
+      if (distance->finished()) return output(h,"goal_reached");
+      double peak=0.;
+      for (const auto& point:route) if (std::abs(point.y)>std::abs(peak)) peak=point.y;
+      RCLCPP_INFO_THROTTLE(get_logger(),*get_clock(),2000,
+          "distance goal=%.2f pose=%.3f,%.3f,%.3f seen=%zu occupied=%zu path=%zu peak_y=%.3f",
+          distance->goal,p.x,p.y,p.yaw,world.size(),distance->occupied(),route.size(),peak);
+      return output(h,route.empty() ? "blocked" : "preview",p,route);
     }
     auto route = trial ? trial->plan(p, world) : planner.plan(p, world);
     if (trial && trial->finished()) return output(h, "goal_reached");
@@ -104,7 +117,12 @@ class Preview : public rclcpp::Node {
  public:
   Preview() : Node("planning_preview") {
     const bool arc_preview = declare_parameter<bool>("arc_preview",false);
+    if (get_parameter("distance_trial").as_bool()) {
+      if (car.mock || correction || arc_preview) throw std::invalid_argument("incompatible distance profile");
+      distance.emplace(car,declare_parameter<double>("target_distance_m",3.0));
+    }
     if (declare_parameter<bool>("line_trial",false)) {
+      if (distance) throw std::invalid_argument("distance and line_trial are mutually exclusive");
       if (correction) throw std::invalid_argument("return60 is preview only");
       trial.emplace(car,declare_parameter<double>("goal_x",5.5),arc_preview);
       if (!car.mock) commands = create_publisher<Twist>(trial_command,4);
@@ -127,8 +145,8 @@ class Preview : public rclcpp::Node {
                                               join();
                                             });
     watchdog = create_wall_timer(std::chrono::milliseconds(40), [this] {
-      if (moving && (Clock::now() - last > std::chrono::milliseconds(350) ||
-                     now().nanoseconds() - processed > 350000000)) {
+      if (moving && (Clock::now() - last > std::chrono::milliseconds(distance ? 250 : 350) ||
+                     now().nanoseconds() - processed > (distance ? 250000000 : 350000000))) {
         std_msgs::msg::Header h;
         h.stamp = now();
         output(h, "timeout");

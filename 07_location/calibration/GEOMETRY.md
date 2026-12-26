@@ -39,4 +39,8 @@
 
 用户于 2026-12-26 核对了相机居中、朝前、左右等高，含支架和线缆的车宽约 190 mm，后轴至前缘约 220 mm。沿用先前确认的双目中心前移 200 mm、离地 100 mm 和水平安装。零偏角取自目视核对，未做高精度外参标定。[短程配置](return60.yaml)按 220 mm 实测值加 20 mm 保守量设置前界 240 mm，覆盖 CAD 的 239 mm。横向余量和前方净空另行检查。轮速沿用手推比例及实测方向，匹配[两次完整弧线](../reports/left_after_update_20261226/README.md)所用参数，短程内用双目交叉核对。
 
-该配置仅供 `/pathsentry/return60` 下显式设置 `return60:=true` 的节点使用。默认启动仍使用 `camera_to_base.yaml`，保持 `mock: 1`。两套配置的定位消息互不混用。短程节点不接受绕箱模式，不发布执行命令。不应把该配置复制到默认文件或当成其他场地的标定结果。
+短程纠偏在 `/pathsentry/return60` 下显式设置 `return60:=true` 使用该配置。默认启动仍使用 `camera_to_base.yaml`，保持 `mock: 1`。两套配置的定位消息互不混用。短程节点不接受绕箱模式，不发布执行命令。不应把该配置复制到默认文件或当成其他场地的标定结果。
+
+## 同一安装条件下的定距试验
+
+`distance_trial:=true` 且命名空间为 `/pathsentry/distance` 时也复用 [return60.yaml](return60.yaml) 的实测车体几何。两个现场模式互斥，日常默认仍为模拟标定。定距试验通过独立的 [distance.launch.xml](../../09_communacation/launch/distance.launch.xml) 启动。改变相机、支架或底盘尺寸后需要重新核对。

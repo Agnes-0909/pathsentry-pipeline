@@ -30,17 +30,18 @@ struct Child {
   }
 };
 enum class Case { normal, stationary, slow, stall, lost_preview, blocked, unpaired, stale,
-                  near, wrong_turn, delayed, depth_gap, mock, invalid, mismatch, diverged };
+                  near, wrong_turn, delayed, depth_gap, mock, invalid, mismatch, diverged,
+                  wrong_goal, late_wall };
 struct Sample { double x = 0, y = 0, yaw = 0; };
 
 // Only in the PTY domain. The separate child owns all ROS threads.
-int preview_source(Case scenario, int telemetry) {
+int preview_source(Case scenario, int telemetry, bool distance) {
   const bool correction = telemetry >= 0;
   if (scenario == Case::delayed) std::this_thread::sleep_for(3s);
   rclcpp::init(0, nullptr);
   auto node = rclcpp::Node::make_shared("pty_preview");
-  const std::string ns = correction ? "/pathsentry/return60/" : "/pathsentry/";
-  auto pub = node->create_publisher<std_msgs::msg::String>(ns+"planning/status", 1);
+  const std::string ns = distance ? "/pathsentry/distance/" : correction ? "/pathsentry/return60/" : "/pathsentry/";
+  auto pub = distance ? nullptr : node->create_publisher<std_msgs::msg::String>(ns+"planning/status", 1);
   std_msgs::msg::String status;
   status.data = scenario == Case::blocked ? "blocked" : "mock_preview";
   auto localization = node->create_publisher<pathsentry::msg::Location>(
@@ -82,9 +83,24 @@ int preview_source(Case scenario, int telemetry) {
     cloud.source_frame = ++state.source_frame;
     state.hardware_timestamp = state.source_frame * 60000000;
     if (scenario == Case::mismatch) ++cloud.source_frame;
+    if (distance) {
+      cloud.points.clear();
+      auto see = [&](double x, double y) {
+        const double dx=x-p.x, dy=y-p.y;
+        geometry_msgs::msg::Point32 q;
+        q.x=dx*std::cos(p.yaw)+dy*std::sin(p.yaw);
+        q.y=dy*std::cos(p.yaw)-dx*std::sin(p.yaw);
+        q.z=.10;
+        if(q.x>.29 && q.x<2.5 && std::abs(q.y)<q.x-.2) cloud.points.push_back(q);
+      };
+      for(double x : {1.25,1.65}) for(int i=-2;i<=2;++i) see(x,.05*i);
+      if(scenario==Case::near) see(.34,0);
+      if(scenario==Case::blocked || (scenario==Case::late_wall && p.x>.08))
+        for(int i=-10;i<=10;++i) see(1.25,.10*i);
+    }
     depth->publish(cloud);
     localization->publish(state);
-    pub->publish(status);
+    if (pub) pub->publish(status);
     std::this_thread::sleep_for(60ms);
   }
   rclcpp::shutdown();
@@ -94,21 +110,34 @@ int preview_source(Case scenario, int telemetry) {
 bool exercise(const std::string& profile, bool off, Case scenario = Case::normal) {
   const bool continuous = profile == "continuous30";
   const bool arc = profile == "arc_right" || profile == "arc_left";
-  const bool correction = profile == "correction";
+  const bool distance = profile == "distance";
+  const bool correction = profile == "correction" || distance;
   const bool inhibit = off || scenario == Case::blocked || scenario == Case::unpaired ||
                        scenario == Case::stale || scenario == Case::near ||
                        scenario == Case::depth_gap || scenario == Case::mock ||
-                       scenario == Case::invalid || scenario == Case::mismatch;
+                       scenario == Case::invalid || scenario == Case::mismatch || scenario == Case::wrong_goal;
   int motion[2]{-1,-1};
   if (correction && pipe2(motion, O_NONBLOCK | O_CLOEXEC) != 0) return false;
   struct PipeCleanup {
     int* fd;
     ~PipeCleanup() { if (fd[0]>=0) { close(fd[0]); close(fd[1]); } }
   } cleanup{motion};
+  Child planner{-1};
+  if (distance) {
+    const auto path=std::filesystem::read_symlink("/proc/self/exe").parent_path()/"planner_node";
+    planner.pid=fork();
+    if (!planner.pid) {
+      execl(path.c_str(),"planner_node","--ros-args","-r","__ns:=/pathsentry/distance",
+            "-p","distance_trial:=true","-p",scenario==Case::wrong_goal ?
+               "target_distance_m:=2.8":"target_distance_m:=3.0",nullptr);
+      _exit(127);
+    }
+    if (planner.pid<0) return false;
+  }
   Child previews{-1};
   if (continuous || arc || correction) {
     previews.pid = fork();
-    if (!previews.pid) _exit(preview_source(scenario, motion[0]));
+    if (!previews.pid) _exit(preview_source(scenario, motion[0],distance));
     if (previews.pid < 0) return false;
   }
   int master, slave;
@@ -130,7 +159,7 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
                         profile == "positive" ? c10b::encode({.065, .15}) :
                         profile == "negative" ? c10b::encode({.065, -.15}) :
                                                 c10b::encode({.08, 0});
-  c10b::Command packet{}, last{};
+  c10b::Command packet{}, last{}, previous{};
   size_t used = 0;
   int moves = 0, zeros = 0;
   const auto start = Clock::now();
@@ -143,7 +172,7 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
     return static_cast<int16_t>(c[7]*256 + c[8]) / 1000.;
   };
   bool passed = false, dropped = false;
-  while (Clock::now() - start < 15s) {
+  while (Clock::now() - start < (distance ? 66s : 15s)) {
     auto n = read(master, packet.data() + used, packet.size() - used);
     if (n > 0) used += n;
     if (used == packet.size()) {
@@ -157,9 +186,11 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
         if (correction) {
           const double w = turn(last);
           if (std::abs(w) > .15 || last != c10b::encode({.08,w})) break;
-          if (!moves && w != .12) break;
+          if (!distance && !moves && w != .12) break;
+          if (distance && moves && std::abs(w-turn(previous))>.061) break;
+          previous=last;
           left |= w > .08;
-          countersteered |= left && w < -.04;
+          countersteered |= (distance || left) && w < -.04;
         } else if (last != expected) break;
         if (!moves++) first = Clock::now();
       }
@@ -206,13 +237,20 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
       if (WIFEXITED(status) && last == zero) {
         if (inhibit)
           passed = WEXITSTATUS(status) == 2 && !moves;
+        else if (scenario==Case::late_wall)
+          passed=WEXITSTATUS(status)==2 && moves>0 && pose.x>=.08 && pose.x<.13;
         else if (scenario == Case::stationary || scenario == Case::wrong_turn ||
                  scenario == Case::diverged)
           passed = WEXITSTATUS(status) == 2 && moves > 0 && stopped - first < 1300ms;
         else if (scenario == Case::lost_preview || scenario == Case::stall)
           passed = WEXITSTATUS(status) == 2 && moves > 0 && stopped - first > 1200ms &&
                    stopped - first < 1950ms;
-        else if (correction) {
+        else if (distance) {
+          passed = WEXITSTATUS(status)==0 && left && countersteered &&
+                   stopped-first<55s && pose.x>2.90 && pose.x<3.07 &&
+                   peak>.35 && peak<.70 && std::abs(pose.y)<.05 && std::abs(pose.yaw)<.0873;
+          std::cout<<"distance_pose "<<pose.x<<' '<<pose.y<<' '<<pose.yaw<<" peak="<<peak<<std::endl;
+        } else if (correction) {
           passed = WEXITSTATUS(status)==0 && left && countersteered &&
                    stopped-first < 8600ms && pose.x > .53 && pose.x < .61 &&
                    peak > .009 && peak < .045 && std::abs(pose.y) < .01 &&
@@ -248,6 +286,13 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
 
 int main(int argc, char** argv) {
   if (setenv("ROS_DOMAIN_ID", "83", 1) || setenv("ROS_LOCALHOST_ONLY", "1", 1)) return 1;
+  if (argc == 2 && std::string(argv[1]) == "--distance") {
+    if (!exercise("distance",true)) return 1;
+    for(auto c:{Case::mock,Case::invalid,Case::wrong_goal,Case::unpaired,Case::mismatch,
+                Case::near,Case::blocked,Case::depth_gap,Case::lost_preview,Case::late_wall,
+                Case::normal}) if(!exercise("distance",false,c)) return 1;
+    return 0;
+  }
   if (argc == 2 && std::string(argv[1]) == "--correction") {
     if (!exercise("correction",true)) return 1;
     for (auto c : {Case::mock, Case::invalid, Case::mismatch, Case::near, Case::unpaired,

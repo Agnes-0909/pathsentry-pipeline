@@ -1,6 +1,6 @@
 %YAML:1.0
 ---
-# R3 mini on the clear return60 track only. Default camera_to_base stays mock.
+# R3 mini measured for return60 and distance_trial. Default camera_to_base stays mock.
 # User measured stereo midpoint from the rear axle and confirmed its alignment.
 mock: 0
 forward: 0.200
