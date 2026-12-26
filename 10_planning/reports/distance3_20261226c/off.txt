@@ -1,0 +1,38 @@
+[A near box, distant bottle]
+seconds=25 moving=0 late_intervals=0 tracking=372 paired=372
+blocked=372
+distance_block_v1 1798290895995975383 12 3 0 0 0 21 20 800000000 21 1a000000 22 840000000 23 800000000 25 800000000 26 800000000 27 1000000000 28 3000000000 30 20000000000 31 20000000000 32 20000000000 37 c0000 42 48000000000 44 50000000000
+frame=12 stamp_ns=1798290895995975383 cells=21 path=0 status=blocked
+mode=0 count=435 grid=39 path=0 peak=0 ms=11.2763
+mode=1 count=402 grid=35 path=126 peak=-0.25 ms=0.397583
+mode=2 count=367 grid=30 path=124 peak=0.15 ms=1.09371
+mode=3 count=334 grid=26 path=122 peak=0 ms=0.085041
+[B near box, distant box]
+seconds=25 moving=0 late_intervals=0 tracking=369 paired=369
+blocked=369
+distance_block_v1 1798291174148954288 12 3 0 0 0 26 21 81a000000 22 840000000 23 800000000 25 880000000 26 800000000 27 3000000000 28 c000000000 29 18000000000 41 4000000000 42 80000d0000 43 50000000000 44 d0000000000
+frame=12 stamp_ns=1798291174148954288 cells=26 path=0 status=blocked
+mode=0 count=105 grid=31 path=0 peak=0 ms=20.4757
+mode=1 count=96 grid=28 path=126 peak=-0.25 ms=0.332582
+mode=2 count=87 grid=24 path=126 peak=0.2 ms=3.48587
+mode=3 count=78 grid=21 path=122 peak=0 ms=0.037209
+[B synthetic translation of distant box, mode in 0.1m steps, positive to the left]
+mode=-6 count=105 grid=31 path=126 peak=-0.25 ms=0.395041
+mode=-5 count=105 grid=31 path=126 peak=-0.25 ms=0.475457
+mode=-4 count=105 grid=31 path=126 peak=-0.25 ms=0.402708
+mode=-3 count=105 grid=31 path=126 peak=-0.25 ms=15.5051
+mode=-2 count=105 grid=31 path=126 peak=-0.25 ms=12.2804
+mode=-1 count=105 grid=31 path=132 peak=-0.35 ms=0.52379
+mode=0 count=105 grid=31 path=0 peak=0 ms=14.5136
+mode=1 count=105 grid=31 path=0 peak=0 ms=17.5722
+mode=2 count=105 grid=31 path=0 peak=0 ms=24.8142
+mode=3 count=105 grid=31 path=0 peak=0 ms=35.1968
+mode=4 count=105 grid=31 path=0 peak=0 ms=47.1427
+mode=5 count=105 grid=31 path=0 peak=0 ms=55.3657
+mode=6 count=105 grid=31 path=127 peak=-0.25 ms=0.795165
+[C box moved, person crossed camera view]
+seconds=25 moving=220 late_intervals=0 tracking=369 paired=369
+blocked=149 preview=220
+distance_hold stamp_ns=1798291347768841286 reason=blocked
+distance_block_v1 1798291347768841286 584 3 0 0 0 177 20 802000000 21 85e000000 22 18c6001000 23 880000010 24 880000040 25 880001638 26 800000d1a 27 78000006de 28 1f0000006fe 29 1a00000067e 30 2a8 31 212 32 de 33 ca 34 2 35 b 36 30 37 1b 38 201a 39 2000 40 8000003007 41 1c00000f003 42 7c00000fe0a 43 500000006c2 44 f00000000ce 45 f0000000000 46 260000000082 47 20000000005b 48 24e 49 5e 50 18
+frame=584 stamp_ns=1798291347768841286 cells=177 path=0 status=blocked

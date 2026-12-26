@@ -1,0 +1,8 @@
+private_pty=/dev/pts/0 domain=83 points=364
+terminal x=2.97042 y=0.00144473 yaw=0.0159 route_frames=655 peak_ms=165.639
+distance request_s=38.929 raw_m_at_stop=3.10974 cause=goal
+PASS distance disarm_ms=14.8987 stable_zero_start_ms=64.9438 zero_samples=28 rejected=0
+distance_pose 2.97042 0.00144473 0.0159 peak=0.249288
+PTY distance off=0 case=0 motion_frames=758 passed=0
+samples=754 last_x=2.96642 last_y=0.00137853 max_w=0.065 min_w=-0.061
+PASS OFF frames=316020..316030 rejected=0

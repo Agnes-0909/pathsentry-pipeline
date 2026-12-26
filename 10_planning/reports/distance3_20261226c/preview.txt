@@ -1,0 +1,39 @@
+seconds=25 moving=369 late_intervals=0 tracking=369 paired=369
+preview=369
+stage,count,p50_ms,p95_ms,p99_ms,max_ms
+camera,375,28.8649,30.2453,33.8328,35.7862
+camera_to_cloud,368,62.9617,84.7478,124.706,130.818
+capture_gap,368,66.6681,66.6961,133.319,133.355
+cloud,369,91.8451,115.342,153.934,160.275
+cloud_minus_pose,369,0.707957,0.961333,1.60425,3.59125
+h2,375,70.6628,72.5867,77.5676,82.9119
+moving_preview,369,92.3747,116.94,154.576,160.914
+output_gap,368,66.5573,73.9232,109.713,131.636
+pose,369,91.0845,115.161,153.141,159.538
+previous_age,368,159.153,188.661,226.254,227.585
+visual,369,90.7602,114.207,152.799,159.137
+--- check ---
+idle_check depth_frames=7 depth_sources=1 pose_frames=8 preview_frames=0 veto=0 depth_window_ms=398.532 peak_depth_age_ms=164.742
+distance_check depth_frames=28 depth_sources=1 pose_frames=29 preview_frames=0 veto=1 depth_window_ms=1735.42 peak_depth_age_ms=457.906
+route_frames=0 route_fault=0 route_peak_ms=0 depth_pose_status_path_command=11000
+matched=0 peak_ms=0 origin=0,0,0
+distance_fault now_ns=1798291493671439465 reason=see_failure invalid_depth_frame=0 invalid_depth_ns=0 route_reason=none rejected_ns=0 valid_ns=0 paired_ns=0 depth_ns=1798291493210442908 pending=0
+FAIL arc depth continuity lost
+--- second ---
+idle_check depth_frames=8 depth_sources=1 pose_frames=8 preview_frames=8 veto=0 depth_window_ms=467.591 peak_depth_age_ms=163.213
+distance_check depth_frames=17 depth_sources=1 pose_frames=17 preview_frames=17 veto=0 depth_window_ms=1071.81 peak_depth_age_ms=163.213
+route_frames=16 route_fault=0 route_peak_ms=163.224 depth_pose_status_path_command=11111
+matched=16 peak_ms=163.215 origin=0,0,0
+PASS OFF frames=310754..310773 rejected=0
+--- third ---
+idle_check depth_frames=8 depth_sources=1 pose_frames=8 preview_frames=8 veto=0 depth_window_ms=451.778 peak_depth_age_ms=169.891
+distance_check depth_frames=18 depth_sources=1 pose_frames=18 preview_frames=18 veto=0 depth_window_ms=1121.19 peak_depth_age_ms=169.891
+route_frames=17 route_fault=0 route_peak_ms=163.35 depth_pose_status_path_command=11111
+matched=17 peak_ms=163.345 origin=0,0,0
+PASS OFF frames=311669..311690 rejected=0
+points=364 cells=38 path=126
+gain=0.88/1.56 goal=1 t=41.2 x=2.98196 y=-0.000197359 yaw_deg=0.572799 peak_y=-0.251373 max_yaw=0.358248 observed_gap=0.255336
+gain=0.8/1.43 goal=1 t=41.25 x=2.98421 y=0.000162112 yaw_deg=0.589676 peak_y=-0.253584 max_yaw=0.361505 observed_gap=0.256324
+gain=0.98/1.65 goal=1 t=41.2 x=2.98322 y=-0.000387627 yaw_deg=0.550196 peak_y=-0.249195 max_yaw=0.356384 observed_gap=0.254788
+gain=1/1 goal=1 t=41.25 x=2.98459 y=0.00180665 yaw_deg=0.724085 peak_y=-0.249163 max_yaw=0.374832 observed_gap=0.261241
+PASS OFF frames=312159..312169 rejected=0
