@@ -1,12 +1,17 @@
 <launch>
   <arg name="velocity" default="control/velocity" description="Read-only C10B feedback topic"/>
   <arg name="stereo_hz" default="15" description="Stereo and H2 input rate (10 or 15 Hz)"/>
+  <arg name="line_trial" default="false" description="Preview a finite return-to-line course"/>
+  <arg name="goal_x" default="3.5" description="Terminal rear axle x in the starting frame (m)"/>
   <group>
     <push-ros-namespace namespace="pathsentry"/>
     <node pkg="pathsentry" exec="fusion_node" output="screen" on_exit="shutdown">
       <remap from="control/velocity" to="$(var velocity)"/>
     </node>
-    <node pkg="pathsentry" exec="planner_node" output="screen" on_exit="shutdown"/>
+    <node pkg="pathsentry" exec="planner_node" output="screen" on_exit="shutdown">
+      <param name="line_trial" value="$(var line_trial)" type="bool"/>
+      <param name="goal_x" value="$(var goal_x)" type="float"/>
+    </node>
     <node pkg="pathsentry" exec="visual_node" output="screen" on_exit="shutdown"/>
     <node pkg="pathsentry" exec="perception_node" output="screen" on_exit="shutdown">
       <param name="stereo" value="true"/>

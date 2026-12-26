@@ -44,6 +44,14 @@ check-stereo: test
 check-feedback: test
 	$(runtime) && ROS_DOMAIN_ID=0 ./build/test_stereo c10b
 
+# One closed-loop course, using a private virtual chassis. No serial port flag.
+.PHONY: test-course
+test-course: build
+	$(runtime) && cmake --build build --target trial_ros -j1 && \
+	    out=$$(mktemp -d build/course-XXXXXX) && echo "Course log $$out" && \
+	    ROS_DOMAIN_ID=86 ROS_LOCALHOST_ONLY=1 ./build/trial_ros "$$out" \
+	    10_planning/reports/course4_cells_20261226.csv 2>&1 | tee "$$out/run.log"
+
 stereo:
 	$(runtime) && exec ros2 launch pathsentry stereo.launch.xml $(ARGS)
 

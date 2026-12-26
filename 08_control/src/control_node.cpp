@@ -42,6 +42,7 @@ bool valid_pose(const Location &loc) {
 class Control : public rclcpp::Node {
  public:
   Control() : Node("c10b_control") {
+    trial_ = declare_parameter<bool>("line_trial", false);
     c10b::Options options;
     options.port = declare_parameter<std::string>("port", "");
     if (!options.port.empty()) {
@@ -55,7 +56,8 @@ class Control : public rclcpp::Node {
     location_ = create_subscription<Location>(
         location, latest(), [this](const Location &in) { on_location(in); });
     request_ = create_subscription<TwistStamped>(
-        request, latest(), [this](const TwistStamped &in) { command(in); });
+        trial_ ? trial_command : request, trial_ ? rclcpp::QoS(4) : latest(),
+        [this](const TwistStamped &in) { command(in); });
     arm_ = create_service<Arm>(arm, [this](Arm::Request::SharedPtr req,
                                            Arm::Response::SharedPtr res) {
       if (!req->data) {
@@ -70,11 +72,21 @@ class Control : public rclcpp::Node {
         return;
       }
       try {
+        if (trial_) {
+          if (const char *why = trial_blocked()) {
+            res->message = why;
+            return;
+          }
+        }
         if (!car_->status().armed) {
           car_->arm();
           armed_at_ = now().nanoseconds();
           last_command_ = armed_at_;
           refreshed_ = Clock::now();
+          if (trial_) {
+            started_ = true;
+            deadline_ = refreshed_ + 95s;
+          }
           reason_ = "armed";
         }
         res->success = true;
@@ -103,10 +115,25 @@ class Control : public rclcpp::Node {
     return fresh(timestamp(loc_.header)) && Clock::now() - received_ < max_age;
   }
 
+  const char *trial_blocked() {
+    if (started_) return "trial_consumed";
+    if (consecutive_ < 5) return "waiting_for_trial_commands";
+    if (!fresh(candidate_stamp_)) return "stale_trial_command";
+    const auto& p = loc_.pose.pose;
+    if (std::hypot(p.position.x,p.position.y) > .05 || std::abs(p.orientation.z) > .044)
+      return "outside_trial_start";
+    if (!car_ || !car_->status().stopped) return "waiting_for_stop";
+    return nullptr;
+  }
+
   const char *blocked() {
     if (!location_fresh()) return "location_timeout";
     if (loc_.is_mock) return "mock_location";
     if (!valid_pose(loc_)) return "invalid_location";
+    if (trial_ && (!loc_.tracking || !loc_.wheel_available || loc_.vision_rejected))
+      return "unpaired_trial_pose";
+    if (trial_ && (request_->get_publisher_count()!=1 || location_->get_publisher_count()!=1))
+      return "trial_sources";
     if (!car_) return "monitor_only";
     return nullptr;
   }
@@ -114,12 +141,13 @@ class Control : public rclcpp::Node {
   void halt(const std::string &why) {
     if (car_) car_->stop();
     armed_at_ = 0;
-    target_ = {};
+    target_ = geometry_msgs::msg::Twist();
     reason_ = why;
   }
 
   void supervise() {
     if (!armed_at_) return;
+    if (trial_ && Clock::now() >= deadline_) return halt("trial_timeout");
     if (const char *why = blocked()) return halt(why);
     const auto s = car_->status();
     if (!s.armed) return halt(s.reason);
@@ -138,9 +166,26 @@ class Control : public rclcpp::Node {
 
   void command(const TwistStamped &in) {
     supervise();
-    if (!armed_at_) return;
     const auto &v = in.twist;
     const auto stamp = timestamp(in.header);
+    if (trial_) {
+      // Retain capture time through planning. A stop or fault consumes the
+      // one run, even if the next sensor pair happens to recover.
+      const bool valid = fresh(stamp) && stamp > candidate_stamp_ &&
+          in.header.frame_id == "base_link" && v.linear.x > 0 && v.linear.x <= .08 &&
+          std::abs(v.angular.z) <= .30 && v.linear.y == 0 && v.linear.z == 0 &&
+          v.angular.x == 0 && v.angular.y == 0;
+      if (!valid) {
+        consecutive_ = 0;
+        if (armed_at_) halt("trial_stop");
+        return;
+      }
+      if (!fresh(candidate_stamp_)) consecutive_ = 0;
+      candidate_stamp_ = stamp;
+      if (consecutive_ < 5) ++consecutive_;
+      if (stamp <= armed_at_) return;  // in flight at arm time
+    }
+    if (!armed_at_) return;
     if (!fresh(stamp) || stamp <= last_command_ || in.header.frame_id != "base_link" ||
         v.linear.y != 0 || v.linear.z != 0 || v.angular.x != 0 || v.angular.y != 0) {
       halt("invalid_request");
@@ -180,6 +225,10 @@ class Control : public rclcpp::Node {
     if (s.armed) out.target = target_;
     const auto *why = blocked();
     out.reason = why ? why : reason_;
+    if (trial_ && !started_ && !why) {
+      const auto* pending = trial_blocked();
+      out.reason = pending ? pending : "trial_ready";
+    }
     out.driver_reason = car_ ? s.reason : "serial_disabled";
     status_->publish(out);
 
@@ -200,6 +249,10 @@ class Control : public rclcpp::Node {
   }
 
   std::unique_ptr<c10b::Controller> car_;
+  bool trial_ = false, started_ = false;
+  int consecutive_ = 0;
+  int64_t candidate_stamp_ = 0;
+  Clock::time_point deadline_{};
   Location loc_;
   Clock::time_point received_{}, refreshed_{};
   int64_t armed_at_ = 0, last_command_ = 0;

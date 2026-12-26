@@ -13,6 +13,14 @@
 | `/pathsentry/planning/status` | std_msgs/String，mock_preview、blocked、localization_unavailable、tracking_lost、depth_unknown、invalid_obstacle、stale 或 timeout |
 | `/pathsentry/planning/preview` | geometry_msgs/TwistStamped，车体速度预览。无效时归零。活动预览每 40 ms 检查一次，输出间隔或上一帧采集至今的时间超过 350 ms 都会归零 |
 
+## 单次绕箱回线
+
+[4 m 场地记录与对照图](reports/course4_20261226.md)区分了静止实车预览和虚拟底盘运动。默认关闭 `line_trial`。开启后，[单次规划](include/ps/line_trial.hpp)以起步后轴为原点。`stereo.launch.xml` 的 `goal_x` 默认 3.5 m，直接运行节点时默认 5.5 m。双目 launch 不启动控制驱动。
+
+针对单个静止纸箱，首次观测正面后保留 32 cm 纵深，横向至少覆盖中线两侧各 15 cm。实际边界可能超过估计。车身余量在常规 12 cm 上增加 5 cm。常规回线空间不足时搜索更早回线的平滑轨迹，仍检查转弯半径、车身与终点车头净空。按虚拟底盘响应预留 3 cm 请求停车，横向和航向满足要求时发布 `goal_reached`，到站后不再重新起步。
+
+在 X5 工程目录运行 `make test-course` 可复现一次 ROS 2 闭环，输出目录含 `run.log`、`trajectory.csv` 与 `paths.csv`。程序仅使用私有 PTY、独立进程标定和 localhost 域 86，无实车端口参数。运动时输入为仿真视差、视觉增量和串口反馈。实机标定保持 `mock: 1`，只发预览。
+
 ## 预览延迟和纠偏回放
 
 视觉节点并行执行双目深度与视觉里程计，当前帧角点提取和前后帧跟踪也可并行。深度匹配仍使用整幅图。在线路径只在投影会读取的格点执行匹配校验，沿极线回查时仍搜索全部候选，未检查的格点统一无效。离线 `Depth::compute` 默认保留稠密结果。

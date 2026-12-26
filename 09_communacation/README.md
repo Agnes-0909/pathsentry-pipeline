@@ -9,6 +9,8 @@ X5 需要 OpenCV 开发库（core、imgproc、imgcodecs、calib3d、video）和 
 | 命令 | 动作 |
 |---|---|
 | `make test` | 构建、安装并运行 CTest，使用合成图、虚拟串口及历史数据回放 |
+| `make test-course` | 域 86 运行[直线绕箱与回线闭环](../10_planning/reports/course4_20261226.md)，只接私有虚拟串口 |
+| `make stereo-c10b ARGS='line_trial:=true goal_x:=3.5'` | 域 0 预览起步后轴前方 3.5 m 的有限路径。保留实机 mock 标志，不启动控制节点 |
 | `./build/test_stereo_sync 15` 或 `./build/test_stereo_sync 10` | X5 专项检查。仅打开双目，每档预热后连续检查 90 对原始时间戳、网络帧一致性和取图延迟 |
 | `make check-stereo` | 再跑真实双目、H2、VO、融合和规划，不要求串口 |
 | `make check-feedback` | 同上，域 0 只订阅现有服务的 `/c10b/velocity`，额外检查轮速覆盖率 |

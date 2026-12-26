@@ -94,6 +94,17 @@ target_link_libraries(control_node c10b)
 install(DIRECTORY "${comm}/launch" DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
+  add_executable(test_line_trial "${comm}/tests/line_trial.cpp")
+  target_link_libraries(test_line_trial PRIVATE planning)
+  add_test(NAME line_trial COMMAND test_line_trial
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml
+    ${CMAKE_CURRENT_SOURCE_DIR}/10_planning/reports/course4_cells_20261226.csv)
+  add_executable(trial_ros EXCLUDE_FROM_ALL "${comm}/tests/trial_ros.cpp")
+  target_include_directories(trial_ros PRIVATE "${comm}/include")
+  target_compile_options(trial_ros PRIVATE -Wall -Wextra -O0)
+  ament_target_dependencies(trial_ros rclcpp ament_index_cpp std_msgs std_srvs nav_msgs geometry_msgs)
+  target_link_libraries(trial_ros "${typesupport}" planning c10b util)
+  add_dependencies(trial_ros planner_node fusion_node control_node)
   add_executable(preview_timing EXCLUDE_FROM_ALL 10_planning/tools/preview_timing.cpp)
   ament_target_dependencies(preview_timing rclcpp std_msgs geometry_msgs)
   target_link_libraries(preview_timing "${typesupport}")

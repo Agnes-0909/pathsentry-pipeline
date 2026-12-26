@@ -6,7 +6,7 @@
 #include <pathsentry/topics.hpp>
 #include <std_msgs/msg/string.hpp>
 
-#include "ps/planning.hpp"
+#include "ps/line_trial.hpp"
 #include "ps/ros_util.hpp"
 
 namespace ps {
@@ -17,6 +17,7 @@ using Status = std_msgs::msg::String;
 class Preview : public rclcpp::Node {
   Vehicle car{calibration("camera_to_base")};
   Planner planner{car};
+  std::optional<LineTrial> trial;
   std::deque<Location> states;
   std::deque<Obstacles::ConstSharedPtr> clouds;
   int64_t processed = 0;
@@ -27,6 +28,7 @@ class Preview : public rclcpp::Node {
   rclcpp::Subscription<Obstacles>::SharedPtr points;
   rclcpp::Publisher<Path>::SharedPtr paths;
   rclcpp::Publisher<Twist>::SharedPtr preview;
+  rclcpp::Publisher<Twist>::SharedPtr commands;
   rclcpp::Publisher<Status>::SharedPtr status_pub;
   rclcpp::TimerBase::SharedPtr watchdog;
 
@@ -42,13 +44,20 @@ class Preview : public rclcpp::Node {
       path.poses.push_back(m);
     }
     paths->publish(path);
+    // Near the endpoint keep a full steering lookahead on the reference
+    // tangent. The actual path and stopping decision still end at goal_x.
     auto u = pursuit(car, pose, route);
+    if (trial && !route.empty() && trial->goal - pose.x < .28) {
+      const Route tangent{pose, {pose.x + .28,0,0}};
+      u = pursuit(car,pose,tangent);
+    }
     Twist m;
     m.header = header;
     m.header.frame_id = "base_link";
     m.twist.linear.x = u.v;
     m.twist.angular.z = u.w;
     preview->publish(m);
+    if (commands) commands->publish(m);
     Status s;
     s.data = reason;
     status_pub->publish(s);
@@ -61,7 +70,8 @@ class Preview : public rclcpp::Node {
     if (!(age >= 0 && age < 0.35)) return output(h, "stale");
     if (state.is_mock != car.mock || cloud.is_mock != car.mock || h.frame_id != "odom" ||
         state.child_frame_id != "base_link" || cloud.header.frame_id != "base_link" ||
-        !state.tracking || state.vision_rejected || (!car.mock && !state.valid))
+        !state.tracking || state.vision_rejected || (trial && !state.wheel_available) ||
+        (!car.mock && !state.valid))
       return output(h, "localization_unavailable");
     if (!cloud.observed) return output(h, "depth_unknown");
     auto p = planar(state.pose.pose);
@@ -70,7 +80,8 @@ class Preview : public rclcpp::Node {
       if (!std::isfinite(q.x) || !std::isfinite(q.y)) return output(h, "invalid_obstacle");
       world.push_back(compose(p, {q.x, q.y, 0}));
     }
-    auto route = planner.plan(p, world);
+    auto route = trial ? trial->plan(p, world) : planner.plan(p, world);
+    if (trial && trial->finished()) return output(h, "goal_reached");
     output(h, route.empty() ? "blocked" : (car.mock ? "mock_preview" : "preview"), p, route);
   }
   void join() {
@@ -96,6 +107,10 @@ class Preview : public rclcpp::Node {
 
  public:
   Preview() : Node("planning_preview") {
+    if (declare_parameter<bool>("line_trial",false)) {
+      trial.emplace(car,declare_parameter<double>("goal_x",5.5));
+      if (!car.mock) commands = create_publisher<Twist>(trial_command,4);
+    }
     paths = create_publisher<Path>("planning/path", 1);
     preview = create_publisher<Twist>("planning/preview", 1);
     status_pub = create_publisher<Status>("planning/status", 1);

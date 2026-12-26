@@ -24,6 +24,12 @@
 2. 只接受使能之后产生且时间戳递增的请求。使能后 250 ms 内要收到首条新命令，之后持续刷新。检查 ROS 时间及单调时钟。定位过期、乱序、无效、指令过期、越界或非有限值均请求停车并解除使能。驱动独立处理反馈超时、坏帧和物理开关。恢复后需重新申请使能。
 3. 主动停车可调用 `ros2 service call /pathsentry/control/stop std_srvs/srv/Trigger '{}'`。以 `connected=true`、`armed=false`、`stopped=true` 确认连续 8 帧零速反馈。无反馈时 `stopped=false` 表示无法确认。状态中的 `target` 是请求值，实测速度看 `velocity`。
 
+## 单次绕箱控制链
+
+控制节点的 `line_trial` 默认为 false。单次模式只订阅同命名空间内的 `planning/trial_command`，不接收普通 `control/request`。规划器在单次模式且标定为非 mock 时才创建该发布者。仍需独立申请使能，检查起点、唯一指令源和定位源、视觉与轮速配对、连续 5 条有效指令及原有时效条件。停止指令、超时或失效后解除使能，同一进程不允许再次起步。95 秒为试验超时上限。
+
+[单次闭环测试](../09_communacation/tests/trial_ros.cpp)仅在私有伪终端模拟底盘，独立标定不会写入实车配置。详见[现场静止预览与虚拟运动记录](../10_planning/reports/course4_20261226.md)。
+
 ## 实车边界
 
 **保持实车自动控制禁用。** [串口静默测试](reports/serial_silence_20261226.md)在本车备份的控制中断仿真中复现了失联后保持驱动、开关重新开启时旧指令恢复。实物只做了 OFF 零速对照。[候选保护](firmware/serial_guard.c)仅用于测试，尚未刷入 C10B。不能依靠断开 USB 停车。
