@@ -148,6 +148,15 @@ if(BUILD_TESTING)
   add_test(NAME preview_replay COMMAND test_preview_replay
     ${CMAKE_CURRENT_SOURCE_DIR}/10_planning/reports/preview_timing_20261226.csv
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml)
+  add_executable(test_straight_window "${comm}/tests/straight_window.cpp")
+  target_link_libraries(test_straight_window PRIVATE planning)
+  add_test(NAME straight_window COMMAND test_straight_window
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml
+    ${CMAKE_CURRENT_SOURCE_DIR}/10_planning/reports/straight_clouds_20261226.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/10_planning/reports/straight_timing_20261226.csv)
+  add_test(NAME short_correction COMMAND test_preview_replay
+    ${CMAKE_CURRENT_SOURCE_DIR}/10_planning/reports/straight_timing_20261226.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml --line)
   add_executable(test_navigation "${comm}/tests/navigation.cpp")
   target_include_directories(test_navigation PRIVATE 11_visualization)
   target_link_libraries(test_navigation PRIVATE planning)

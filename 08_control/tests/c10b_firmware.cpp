@@ -190,6 +190,27 @@ void exercise(Board &b, c10b::Velocity command) {
 }
 
 void test(const std::vector<uint8_t> &image) {
+    // Offline, original firmware. Replay the first low-speed corrections from
+    // short_correction and a sub-LSB input. PWM is not measured wheel angle.
+    auto steering = [&](double w) {
+        Board sim(image, false);
+        sim.ticks(10);
+        sim.motor(true);
+        sim.ticks(1);
+        for (int i=0; i<3; ++i) { sim.send(c10b::encode({})); sim.ticks(10); }
+        for (int i=0; i<10; ++i) { sim.send(c10b::encode({.08,w})); sim.ticks(10); }
+        check(std::abs(sim.target()-.080)<1e-6, "missing simulated forward target");
+        std::printf("offline w=%+.7f servo=%d\n", w, sim.servo());
+        return sim.servo();
+    };
+    const int centre = steering(0);
+    check(centre==1500 && steering(.0004)==centre && steering(-.0004)==centre,
+          "sub-resolution command should encode as straight");
+    for (double sign : {1., -1.}) {
+        const int small = steering(sign * .0032476), large = steering(sign * .0117933);
+        check((centre-small)*sign>0 && (small-large)*sign>0, "wrong small-correction response");
+    }
+
     const c10b::Velocity straight{.080, 0};
     Board original(image, false);
     exercise(original, straight);
