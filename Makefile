@@ -1,4 +1,4 @@
-# X5 native build. Only "deploy" runs on the development machine.
+# Native X5 build. Run deploy and the offline firmware replay on the development machine.
 SHELL := /bin/bash
 .SHELLFLAGS := -e -o pipefail -c
 BOARD ?= root@192.168.1.12
@@ -18,6 +18,19 @@ build:
 
 test: build
 	$(runtime) && ctest --test-dir build --output-on-failure
+
+# Optional offline check. Uses a local readback and Unicorn 2, never a serial port.
+.PHONY: check-firmware
+UNICORN_FLAGS ?= -lunicorn
+CRYPTO_LIBS := $(if $(filter Darwin,$(shell uname -s)),,-lcrypto)
+check-firmware:
+	@test -f "$(READBACK)" || { echo 'Set READBACK to the local C10B image'; exit 2; }
+	mkdir -p build/c10b
+	$(CC) -std=c11 -Wall -Wextra -c 08_control/firmware/serial_guard.c -o build/c10b/guard.o
+	$(CXX) -std=c++17 -Wall -Wextra -I08_control/include -I08_control/firmware \
+	    08_control/tests/c10b_firmware.cpp 08_control/src/protocol.cpp build/c10b/guard.o \
+	    $(UNICORN_FLAGS) $(CRYPTO_LIBS) -o build/c10b/c10b_firmware
+	build/c10b/c10b_firmware "$(READBACK)"
 
 check-x5: test
 	$(runtime) && ./build/test_pipeline x5
