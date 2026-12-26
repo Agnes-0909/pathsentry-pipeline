@@ -24,7 +24,7 @@ void checked(uc_err e) {
     if (e != UC_ERR_OK) throw std::runtime_error(uc_strerror(e));
 }
 
-std::vector<uint8_t> read_image(const char *path) {
+std::vector<uint8_t> read_image(const char *path, bool baseline = true) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     check(in && in.tellg() == 0x40000, "expected a 256 KiB C10B readback");
     std::vector<uint8_t> bytes(0x40000);
@@ -37,7 +37,8 @@ std::vector<uint8_t> read_image(const char *path) {
 #endif
     char hex[65];
     for (size_t i=0; i<32; ++i) std::snprintf(hex+2*i, 3, "%02x", digest[i]);
-    check(std::string(hex) == "736fa0e34407fe3b1326f5563500bd07261f3e083130ed7ac7b8215247dabef5",
+    if (!baseline) std::printf("offline replay image %s\n",hex);
+    check(!baseline || std::string(hex) == "736fa0e34407fe3b1326f5563500bd07261f3e083130ed7ac7b8215247dabef5",
           "unknown firmware, refusing to use revision-specific addresses");
     return bytes;
 }
@@ -119,18 +120,22 @@ public:
         checked(uc_mem_map(cpu, key & ~4095u, 4096, UC_PROT_READ|UC_PROT_WRITE));
         check(read<uint32_t>(0x080000d4)==0x080041bd && read<uint32_t>(0x08000108)==0x0800549d,
               "unexpected USART1/TIM5 vectors");
-        uc_hook hook;
-        checked(uc_hook_add(cpu, &hook, UC_HOOK_CODE, reinterpret_cast<void *>(valid_packet),
-                            this, 0x0800427a, 0x0800427a)); // successful USART1 decode
-        if (guarded)
+        if (guarded) {
+            uc_hook hook;
+            checked(uc_hook_add(cpu, &hook, UC_HOOK_CODE, reinterpret_cast<void *>(valid_packet),
+                                this, 0x0800427a, 0x0800427a));
             checked(uc_hook_add(cpu, &hook, UC_HOOK_CODE, reinterpret_cast<void *>(after_turn_off),
                                 this, 0x080055a2, 0x080055a2));
+        }
         // Only the in-memory copy. Stub encoder sampling (fixed zero), menu keys,
-        // IMU, telemetry packing/transmission and LED. Keep Turn_Off, PI and PWM.
-        for (auto pc : {0x08005358,0x08002622,0x08005128,0x08003d6c,0x08004050,0x08002748})
+        // IMU, physical UART init/TX and LED. Keep telemetry packing, Turn_Off, PI and PWM.
+        for (auto pc : {0x08005358,0x08002622,0x08005128,0x080028b4,0x08004050,0x08002748})
             write<uint16_t>(pc, 0x4770);
         set(UC_ARM_REG_SP, sp);
         run(0x08000130, 0x080022b8); // C runtime initialization, stop before main
+        write(0x20004000, std::array<uint32_t,8>{0xffffffff,0xffffffff,0xffffffff,0xffffffff,
+                                                  0xffffffff,0xffffffff,0xffffffff,0xffffffff});
+        startup();
         write<uint8_t>(0x20000032, 1);  // Ackermann
         write<uint8_t>(0x200000c8, 0);  // Normal
         write<uint32_t>(0x20000034, read<uint32_t>(0x08005714));
@@ -138,13 +143,34 @@ public:
         write<uint16_t>(supply, 1200);
         motor(false);
     }
+    void startup() {
+        set(UC_ARM_REG_SP, sp);
+        run(0x080022e2, 0x080022e6);
+        check(reg(UC_ARM_REG_SP)==sp,"init stack");
+    }
+    void verify_reset() {
+        check(read<std::array<uint8_t,20>>(0x20004000)==std::array<uint8_t,20>{},
+              "guard SRAM not initialized");
+    }
+    void mode(uint8_t n) { write<uint8_t>(0x200000c8,n); }
+    void remote() {
+        write<uint8_t>(0x20000030,1);
+        write<float>(vx,.5f);
+    }
+    void telemetry(bool on) {
+        c10b::Decoder decoder;
+        auto frame = read<std::array<uint8_t,24>>(0x200007d4);
+        std::optional<c10b::Feedback> out;
+        for (auto x : frame) out=decoder.push(x);
+        check(out && out->enabled==on,"missing or incorrect switch feedback");
+    }
     void motor(bool on) { write<uint32_t>(key, on ? 0 : 1); }
     void low_voltage() { write<uint16_t>(supply, 900); }
-    void send(c10b::Command frame) {
-        for (auto byte : frame) {
+    void send(c10b::Command frame, int first=0, int end=11, uint32_t flags=0xe0) {
+        for (int i=first;i<end;++i) {
             const auto previous = read<std::array<float,2>>(vx);
             accepted = false;
-            write(uart, std::array<uint32_t,4>{0xe0, byte, 0, 0x202c});
+            write(uart, std::array<uint32_t,4>{flags, frame.at(i), 0, 0x202c});
             call(0x080041bc);
             // No timer runs mid-frame in this model. Roll back publication
             // unless the validated full packet also passes the guard.
@@ -159,6 +185,7 @@ public:
             write<uint32_t>(timer+0x0c, 1);
             write<uint32_t>(timer+0x10, 1);
             call(0x0800549c);
+            check(reg(UC_ARM_REG_PRIMASK)==0,"interrupt mask not restored");
             check(!(read<uint16_t>(timer+0x10)&1), "missed timer update");
         }
     }
@@ -178,6 +205,7 @@ public:
 };
 
 void exercise(Board &b, c10b::Velocity command) {
+    b.motor(false);
     b.ticks(10);
     check(b.neutral(), "OFF did not inhibit");
     b.motor(true);
@@ -226,10 +254,13 @@ void test(const std::vector<uint8_t> &image) {
     original.trace("original re-enable without new frame");
     check(!original.neutral(), "baseline switch behavior changed");
     std::puts("REPRODUCED original retains drive under UART silence");
+}
 
+void guarded_tests(const std::vector<uint8_t> &image, bool host_guard) {
+    const c10b::Velocity straight{.080, 0};
     for (auto cmd : {straight, c10b::Velocity{.065,.150}, c10b::Velocity{.065,-.150},
                      c10b::Velocity{-.080,0}}) {
-        Board b(image, true);
+        Board b(image, host_guard);
         exercise(b, cmd);
         b.ticks(25); // exercise() ended ten ticks after last good frame
         check(!b.neutral(), "premature timeout");
@@ -261,7 +292,7 @@ void test(const std::vector<uint8_t> &image) {
         b.ticks(1);
         check(b.neutral(), "undervoltage must prevail");
     }
-    Board noise(image, true);
+    Board noise(image, host_guard);
     exercise(noise, straight);
     for (int tick=11; tick<=36; ++tick) {
         auto bad = c10b::encode(straight);
@@ -270,12 +301,12 @@ void test(const std::vector<uint8_t> &image) {
         noise.ticks(1);
         check(noise.neutral()==(tick==36), "invalid bytes changed expiry");
     }
-    Board fault(image, true);
+    Board fault(image, host_guard);
     exercise(fault, straight);
     fault.send(c10b::encode({.081,0}));
     fault.ticks(1);
     check(fault.neutral(), "valid checksum, command exceeds limits");
-    Board off(image, true);
+    Board off(image, host_guard);
     exercise(off, straight);
     off.motor(false);
     off.ticks(1);
@@ -286,12 +317,125 @@ void test(const std::vector<uint8_t> &image) {
         off.ticks(10);
         check(off.neutral(), "brief OFF glitch unlocked drive");
     }
-    std::puts("PASS simulated guard: timeout / reconnect / physical reset / voltage / bad frames");
+    std::puts("PASS timeout / reconnect / physical reset / voltage / bad frames");
+}
+
+void firmware_tests(const std::vector<uint8_t>& image,const std::vector<uint8_t>& original) {
+    const c10b::Velocity turn{.08,-.123}; // Includes 0x85 in the payload.
+    const auto drive = c10b::encode(turn), zero = c10b::encode({});
+    auto locked = [&](Board& b) {
+        for (int i=0;i<8;++i) {
+            b.send(i<4?zero:drive);
+            b.ticks(10);
+            check(b.neutral() && !b.target(),"unintended rearm");
+        }
+    };
+    Board boot(image,false);
+    boot.verify_reset();
+    boot.motor(true);
+    locked(boot);
+    exercise(boot,turn);
+    boot.telemetry(true);
+    boot.startup(); // a warm reset must not trust retained SRAM
+    boot.verify_reset();
+    boot.ticks(1);
+    locked(boot);
+    boot.motor(false);
+    boot.ticks(20);
+    boot.telemetry(false);
+    Board old(original,false), updated(image,false);
+    exercise(old,turn);
+    exercise(updated,turn);
+    for (double w : {.123,.04,.011,.004,0.,-.004,-.011,-.04,-.123,-.30,.30}) {
+        auto packet=c10b::encode({.08,w});
+        for (int i=0;i<10;++i) {
+            old.send(packet);
+            updated.send(packet);
+            old.ticks(10);
+            updated.ticks(10);
+            check(old.servo()==updated.servo() && old.target()==updated.target(),
+                  "valid steering or velocity conversion changed");
+        }
+    }
+    updated.telemetry(true);
+    for (int cut=1;cut<11;++cut) {
+        auto data=c10b::encode({.08,cut%2 ? .123 : -.123});
+        updated.send(data,0,cut);
+        const int angle=updated.servo();
+        updated.ticks(1);
+        check(angle==updated.servo(),"torn command");
+        updated.send(data,cut);
+        updated.ticks(1);
+        check((cut%2 ? updated.servo()<1500 : updated.servo()>1500),"interleaved RX");
+    }
+    for (int i=1;i<11;++i) {
+        Board b(image,false);
+        exercise(b,turn);
+        b.send(zero);
+        b.ticks(1);
+        check(b.neutral() && !b.target(),"residual output after zero");
+        b.send(drive,0,i);
+        b.ticks(4);
+        b.send(drive,i);
+        b.ticks(1);
+        check(b.neutral() && !b.target(),"stale partial packet");
+    }
+    for (int event=0;event<4;++event) {
+        Board b(image,false);
+        exercise(b,turn);
+        if (event==0) b.mode(1);
+        if (event==1) b.remote();
+        if (event==2) b.send(drive,0,1,0xe8); // overrun
+        if (event==3) b.send(c10b::encode({.04,-.301}));
+        b.ticks(1);
+        check(b.neutral() && !b.target(),"mode, remote, UART or steering fault");
+        b.mode(0);
+        locked(b);
+    }
+    std::puts("PASS on-image ARM guard without host guard callbacks");
+}
+
+void assemble(std::vector<uint8_t>& image, const std::string& dir) {
+    auto part = [&](const char *section, size_t offset, size_t capacity) {
+        std::ifstream input(dir+"/"+section,std::ios::binary|std::ios::ate);
+        const std::streamoff n=input.tellg();
+        check(input && n>0 && size_t(n)<=capacity && (capacity==2048 || size_t(n)==capacity),
+              "wrong fragment length");
+        check(bool(input.seekg(0).read(reinterpret_cast<char*>(image.data()+offset),n)),
+              "read fragment");
+    };
+    for (size_t i=0x13000;i<0x13800;++i) check(image.at(i)==255,"extension area not erased");
+    part("init",0x22e2,4);
+    part("rx",0x41bc,4);
+    part("tick",0x559a,8);
+    part("guard",0x13000,2048);
 }
 }
 int main(int argc, char **argv) try {
-    check(argc==2, "usage: c10b_firmware <local-readback.bin>");
-    test(read_image(argv[1]));
+    const bool build=argc==5 && std::string(argv[2])=="--assemble";
+    check(argc==2 || argc==3 || build,
+          "usage: c10b_firmware <readback> [offline-candidate | --assemble fragments output]");
+    auto original=read_image(argv[1]);
+    test(original);
+    if (argc==2) guarded_tests(original,true);
+    else {
+        auto candidate=build?original:read_image(argv[2],false);
+        if (build) assemble(candidate,argv[3]);
+        for (size_t i=0;i<original.size();++i)
+            if (candidate[i]!=original[i])
+                check((i>=0x22e2 && i<0x22e6) || (i>=0x41bc && i<0x41c0) ||
+                      (i>=0x559a && i<0x55a2) || (i>=0x13000 && i<0x13800 && original[i]==255),
+                      "unexpected change to baseline image");
+        guarded_tests(candidate,false);
+        firmware_tests(candidate,original);
+        if (build) {
+            std::unique_ptr<FILE,decltype(&std::fclose)> out(std::fopen(argv[4],"wbx"),&std::fclose);
+            check(out && std::fwrite(candidate.data(),1,candidate.size(),out.get())==candidate.size(),
+                  "new output file required");
+            check(std::fclose(out.release())==0 && read_image(argv[4],false)==candidate,
+                  "candidate write or verify failed");
+        }
+    }
     return 0;
 } catch (const std::exception &e) {
     std::fprintf(stderr, "FAIL %s\n", e.what());

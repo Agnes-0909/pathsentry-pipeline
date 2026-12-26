@@ -32,6 +32,21 @@ check-firmware:
 	    $(UNICORN_FLAGS) $(CRYPTO_LIBS) -o build/c10b/c10b_firmware
 	build/c10b/c10b_firmware "$(READBACK)"
 
+# Offline only. No serial access. The intermediate ELF contains fragments.
+.PHONY: check-c10b-image
+ARM_PREFIX ?= arm-none-eabi-
+check-c10b-image: check-firmware
+	@set -e; d=$$(mktemp -d build/c10b/replay-XXXXXX); echo "Work directory $$d"; \
+	    $(ARM_PREFIX)gcc -mcpu=cortex-m3 -mthumb -mfloat-abi=soft -Os -std=c11 -ffreestanding \
+	    -fno-builtin -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-Map=$$d/guard.map \
+	    -T08_control/firmware/c10b_736fa0.ld 08_control/firmware/c10b_736fa0.c \
+	    08_control/firmware/serial_guard.c -o $$d/fragments.elf; \
+	    $(ARM_PREFIX)objdump -d $$d/fragments.elf >$$d/guard.dis; \
+	    $(ARM_PREFIX)objcopy --dump-section .init_site=$$d/init --dump-section .rx_site=$$d/rx \
+	    --dump-section .tick_site=$$d/tick --dump-section .guard=$$d/guard $$d/fragments.elf $$d/check.elf; \
+	    build/c10b/c10b_firmware "$(READBACK)" --assemble "$$d" "$$d/candidate.bin"; \
+	    build/c10b/c10b_firmware "$(READBACK)" "$$d/candidate.bin"
+
 check-x5: test
 	$(runtime) && ./build/test_pipeline x5
 
