@@ -15,6 +15,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <thread>
+#include "arc_depth_window.hpp"
 
 namespace {
 using namespace std::chrono_literals;
@@ -92,7 +93,7 @@ int run(bool sim, const std::string& profile) {
   rclcpp::Subscription<Status>::SharedPtr preview;
   rclcpp::Subscription<Cloud>::SharedPtr cloud;
   int clouds = 0;
-  int64_t last_depth = 0;
+  ArcDepthWindow depth_window;
   double x0 = 0, y0 = 0, yaw0 = 0;
   if (monitor_arc) {
     // A clear planner preview might propose a different path. Veto the
@@ -100,13 +101,11 @@ int run(bool sim, const std::string& profile) {
     cloud = node->create_subscription<Cloud>(
         "/pathsentry/perception/obstacles", rclcpp::QoS(2).best_effort(), [&](const Cloud& m) {
           auto stamp = rclcpp::Time(m.header.stamp).nanoseconds();
-          auto age = node->now().nanoseconds() - stamp;
-          if (!m.observed || !m.is_mock || m.header.frame_id != "base_link" ||
-              stamp <= last_depth || age < 0 || age >= 250000000) veto = true;
+          if (!depth_window.observe(stamp, node->now().nanoseconds()) ||
+              !m.observed || !m.is_mock || m.header.frame_id != "base_link") veto = true;
           for (auto p : m.points)
             if (!std::isfinite(p.x) || !std::isfinite(p.y) ||
                 (p.x >= -.08 && p.x <= .72 && std::abs(p.y) <= .43)) veto = true;
-          last_depth = stamp;
           ++clouds;
         });
   }
@@ -148,10 +147,10 @@ int run(bool sim, const std::string& profile) {
   auto check_preview = [&] {
     if (!continuous && !monitor_arc) return;
     if (monitor_arc) {
-      auto depth_age = node->now().nanoseconds() - last_depth;
+      require(!depth_window.failed, "arc depth continuity lost");
       require(cloud->get_publisher_count() == 1, "arc depth source count");
       require(clouds >= 5, "arc depth sample count");
-      require(depth_age >= 0 && depth_age < 250000000, "arc depth stale");
+      require(depth_window.ready(node->now().nanoseconds()), "arc depth stale or not steady");
     }
     auto age = node->now().nanoseconds() - last_source;
     require(paired_frames >= 5 && age >= 0 && age < 350000000 &&
@@ -206,11 +205,14 @@ int run(bool sim, const std::string& profile) {
     auto diagnostic = [&](const char* phase) {
       std::cout << phase << " depth_frames=" << clouds << " depth_sources="
                 << cloud->get_publisher_count() << " pose_frames=" << paired_frames
-                << " preview_frames=" << clear_frames << " veto=" << veto << '\n';
+                << " preview_frames=" << clear_frames << " veto=" << veto
+                << " depth_window_ms=" << (depth_window.last_arrival-depth_window.first_arrival)*1e-6
+                << " peak_depth_age_ms=" << depth_window.worst_age*1e-6 << '\n';
     };
     diagnostic("idle_check");
     const auto deadline = Clock::now() + 3500ms;
-    while (!veto && (clouds < 5 || paired_frames < 5 || clear_frames < 5) &&
+    while (!veto && (clouds < 5 || paired_frames < 5 || clear_frames < 5 ||
+                     !depth_window.ready(node->now().nanoseconds())) &&
            Clock::now() < deadline) {
       pump();
       require(!s.armed && s.owner=="idle" && !s.target && !s.turn && s.zero() &&
@@ -241,6 +243,7 @@ int run(bool sim, const std::string& profile) {
     until = Clock::now() + 180ms;
     while (!s.armed && Clock::now() < until) pump();
     require(s.armed && s.owner == "ros" && s.zero(), "arm not confirmed");
+    if (monitor_arc) check_preview();
     start = seconds();
     auto next = start;
     double last = 0, travel = 0;
@@ -321,8 +324,16 @@ int run(bool sim, const std::string& profile) {
     }
     throw std::runtime_error("stop unconfirmed");
   } catch (...) {
+    const auto aborted = Clock::now();
     try { pub->publish(Twist{}); } catch (...) {}
-    try { request_stop(); } catch (...) {}
+    bool acknowledged = false;
+    try { request_stop(); acknowledged = true; } catch (...) {}
+    if (monitor_arc) {
+      const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+          Clock::now() - aborted).count();
+      std::cerr << "abort stop_ack=" << acknowledged << " elapsed_ms=" << elapsed
+                << " depth_peak_ms=" << depth_window.worst_age*1e-6 << '\n';
+    }
     throw;
   }
 }

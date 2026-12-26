@@ -52,8 +52,12 @@ class Vision : public rclcpp::Node {
           out.class_ids.push_back(d.first);
           out.detections.push_back(point_msg(d.second));
         }
-        RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000, "obstacle age_ms=%.1f",
-                             (now() - rclcpp::Time(out.header.stamp)).seconds() * 1000);
+        RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000,
+                             "obstacle age_ms=%.1f observed=%d supported=%d centre=%d "
+                             "unranged=%d cells=%zu",
+                             (now() - rclcpp::Time(out.header.stamp)).seconds() * 1000,
+                             int(out.observed), scene.supported, scene.centre,
+                             scene.unranged, scene.obstacles.size());
         obstacles->publish(out);
         depths.erase(i);
         perception_queue.erase(j);

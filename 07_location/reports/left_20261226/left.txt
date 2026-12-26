@@ -1,0 +1,9 @@
+idle_check depth_frames=8 depth_sources=1 pose_frames=8 preview_frames=8 veto=0
+arc_check depth_frames=8 depth_sources=1 pose_frames=8 preview_frames=8 veto=0
+first_command_ns 1798277822780271471
+sample 0.0455068 60563 0 0 1 0 armed 46
+sample 0.0954515 60564 0 0 1 0 armed 40
+sample 0.145491 60565 0 0 1 0 armed 36
+sample 0.196259 60566 0 0 1 0 armed 31
+sample 0.245329 60567 0 0 1 0 armed 25
+FAIL arc depth stale

@@ -30,6 +30,12 @@ diff -u 07_location/calibration/gs130w.yaml build/gs130w-check.yaml
 
 传感器 30 Hz，双目启动参数 `stereo_hz` 可选 10 或 15 Hz。若已配对的帧在 VSE 出队时已超过一个传感器周期（约 33.3 ms），同时释放网络裁剪帧及左右灰度帧并重新配对。每次取图最多替换三组，避免无界等待。最后一组仍保留实际采集时间，后续时效检查照常生效。[延迟实测](../10_planning/reports/preview_timing_20261226.md)包含两档对照。
 
+### 现场深度检查
+
+在相机预览所在的 ROS 域，用 `cmake --build build --target stereo_snapshot -j1` 构建[单次抓图程序](tools/stereo_snapshot.cpp)。运行 `./build/stereo_snapshot build/check`，得到 `build/check-left.pgm`、`build/check-right.pgm` 和帧号、采集时间、图像年龄、左右硬件时间。相同前缀会覆盖旧图。程序只订阅双目话题，要求单一发布者，采集时间晚于启动，年龄小于 250 ms，左右相差不超过 1 ms。6 秒内没有合格帧会报错。只在程序成功后查看本次输出。
+
+定位正常时，前方仍可能缺少测距信息。视觉节点每隔约 3 秒记录一次投影计数。全视场有效范围内的点数 `supported` 至少要有 300，中央区域（横向 ±28 cm、高度 −10 至 40 cm）的 `centre` 至少要有 35。检测框内部有效点不足 6 个时计入 `unranged`。只要有无法测距的检测框、上述点数不足或障碍格数超过 1024，规划就不能把这一帧当作有可靠深度的场景。日志为抽样，逐帧结果以 `perception/obstacles.observed` 为准。
+
 ### 后轴横向运动检查
 
 低速、无侧滑的阿克曼底盘按近似圆弧前进或倒退时，后轴中心的位移弦线平行于该段中间航向。对已转换到后轴中心的 PnP 增量，计算 `dy·cos(Δyaw/2) − dx·sin(Δyaw/2)`。绝对值超过 8 mm 时本帧跟踪失效，规划预览归零，该帧不作为轮速冲突证据。未更改轮速冲突的锁定和恢复逻辑。

@@ -7,6 +7,9 @@ struct Box {
 };
 struct Scene {
   bool observed = false;
+  // Valid disparity samples in the projection volume and central strip,
+  // plus the number of detections without enough depth for ranging.
+  int supported = 0, centre = 0, unranged = 0;
   std::vector<cv::Point3f> obstacles;
   std::vector<std::pair<int, cv::Point3f>> detections;
 };

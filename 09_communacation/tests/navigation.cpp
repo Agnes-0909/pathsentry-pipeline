@@ -140,9 +140,22 @@ void stereo(const Stereo& s, const Vehicle& car) {
   require(cloud.observed && cloud.detections.size() == 1 && cloud.detections[0].first == 7 &&
               std::abs(cloud.detections[0].second.x - point.x) < 0.05 && !cloud.obstacles.empty(),
           "box to base_link");
-  require(!depth.project(d, {{3, -80, -80, -60, -60}}).observed, "box without depth");
+  auto missed = depth.project(d, {{3, -80, -80, -60, -60}});
+  require(!missed.observed && missed.supported == cloud.supported &&
+              missed.centre == cloud.centre && missed.unranged == 1,
+          "box without depth");
   d.setTo(-2);
-  require(!depth.project(d, {}).observed, "blind camera");
+  auto blind = depth.project(d, {});
+  require(!blind.observed && !blind.supported && !blind.centre && !blind.unranged, "blind camera");
+  // Textured side walls do not establish free space on a featureless floor.
+  d.colRange(240, 319).setTo(24);
+  auto sides = depth.project(d, {});
+  require(sides.supported > 300 && !sides.centre && !sides.observed, "missing central support");
+  for (int i = 0; i < 35; ++i) {
+    d.at<float>(135 + 2 * (i / 7), 155 + 2 * (i % 7)) = 24;
+    auto centre = depth.project(d, {});
+    require(centre.centre == i + 1 && centre.observed == (i == 34), "central support threshold");
+  }
   // A repeated patch beside a floor marking can create a plausible near
   // surface in one direction, while the right image still sees the background.
   cv::Mat repeated = left.clone();

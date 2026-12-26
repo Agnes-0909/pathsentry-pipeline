@@ -94,7 +94,20 @@ target_link_libraries(control_node c10b)
 install(DIRECTORY "${comm}/launch" DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
+  add_executable(arc_depth_replay 08_control/tests/arc_depth_replay.cpp)
+  add_test(NAME arc_depth_replay COMMAND arc_depth_replay
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/reports/left_20261226/depth_timing.csv)
+  add_executable(stereo_snapshot EXCLUDE_FROM_ALL 07_location/tools/stereo_snapshot.cpp)
+  ament_target_dependencies(stereo_snapshot rclcpp std_msgs)
+  target_link_libraries(stereo_snapshot "${typesupport}")
+  target_compile_options(stereo_snapshot PRIVATE -Wall -Wextra -Wpedantic -O0)
   add_executable(test_line_trial "${comm}/tests/line_trial.cpp")
+  add_executable(steering_course "${comm}/tests/steering_course.cpp")
+  target_link_libraries(steering_course PRIVATE planning)
+  add_test(NAME steering_course COMMAND steering_course
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/gs130w.yaml
+    ${CMAKE_CURRENT_SOURCE_DIR}/10_planning/reports/course4_cells_20261226.csv)
   target_link_libraries(test_line_trial PRIVATE planning)
   add_test(NAME line_trial COMMAND test_line_trial
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml

@@ -105,15 +105,14 @@ Scene Depth::project(const cv::Mat& disparity, const std::vector<Box>& boxes) co
   };
   std::map<std::pair<int, int>, Cell> cells;
   std::vector<std::vector<cv::Point3f>> hits(boxes.size());
-  int supported = 0, centre = 0;
   for (int j = first_y; j < disparity.rows - 1; j += stride)
     for (int i = first_x; i < disparity.cols - 1; i += stride) {
       float d = disparity.at<float>(j, i);
       if (!(d >= 6 && d < 126)) continue;
       auto p = st.point(2 * i + .5f, 2 * j + .5f, d);
       if (!(p.x > 0 && p.x < 4 && std::abs(p.y) < 2)) continue;
-      ++supported;
-      if (std::abs(p.y) < 0.28 && p.z < 0.4 && p.z > -.1) ++centre;
+      ++result.supported;
+      if (std::abs(p.y) < 0.28 && p.z < 0.4 && p.z > -.1) ++result.centre;
       if (p.z > 0.045 && p.z < 0.50 && p.x < 2.5) {
         auto& cell = cells[{int(p.x / 0.075), int(std::floor(p.y / 0.075))}];
         cell.sum += p;
@@ -129,10 +128,11 @@ Scene Depth::project(const cv::Mat& disparity, const std::vector<Box>& boxes) co
     }
   for (auto& [key, c] : cells)
     if (c.count >= 5) result.obstacles.push_back(c.sum * (1.f / c.count));
-  result.observed = supported >= 300 && centre >= 35;
+  result.observed = result.supported >= 300 && result.centre >= 35;
   for (size_t k = 0; k < hits.size(); ++k) {
     auto& h = hits[k];
     if (h.size() < 6) {
+      ++result.unranged;
       result.observed = false;
       continue;
     }

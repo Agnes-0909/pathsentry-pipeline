@@ -29,7 +29,7 @@ struct Child {
   }
 };
 enum class Case { normal, stationary, slow, stall, lost_preview, blocked, unpaired, stale,
-                  near, wrong_turn, delayed };
+                  near, wrong_turn, delayed, depth_gap };
 
 // Only in the PTY domain. The separate child owns all ROS threads.
 int preview_source(Case scenario) {
@@ -59,7 +59,7 @@ int preview_source(Case scenario) {
   state.wheel_available = scenario != Case::unpaired;
   while (rclcpp::ok()) {
     state.header.stamp = node->now() - rclcpp::Duration::from_seconds(
-        scenario == Case::stale ? .5 : .09);
+        scenario == Case::stale ? .5 : scenario == Case::depth_gap ? .20 : .09);
     cloud.header.stamp = state.header.stamp;
     cloud.source_frame = ++state.source_frame;
     depth->publish(cloud);
@@ -75,7 +75,8 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
   const bool continuous = profile == "continuous30";
   const bool arc = profile == "arc_right" || profile == "arc_left";
   const bool inhibit = off || scenario == Case::blocked || scenario == Case::unpaired ||
-                       scenario == Case::stale || scenario == Case::near;
+                       scenario == Case::stale || scenario == Case::near ||
+                       scenario == Case::depth_gap;
   Child previews{-1};
   if (continuous || arc) {
     previews.pid = fork();
@@ -199,6 +200,10 @@ int main(int argc, char** argv) {
   }
   if (argc == 2 && std::string(argv[1]) == "--late-depth")
     return exercise("arc_right", false, Case::delayed) ? 0 : 1;
+  // Each cloud arrives younger than 250 ms, but the preceding one
+  // expires before its replacement. No motion is permissible.
+  if (argc == 2 && std::string(argv[1]) == "--depth-gap")
+    return exercise("arc_left", false, Case::depth_gap) ? 0 : 1;
   if (argc != 1) return 1;
   if (!exercise("continuous30", false, Case::unpaired) ||
       !exercise("continuous30", false, Case::stale) ||

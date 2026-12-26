@@ -9,6 +9,17 @@ void require(bool ok, const char* what) {
 }
 
 void verify(const Vehicle& car) {
+  // Short calibration preview ends well before the reference target.
+  // It must still reject objects in the stopping envelope or the route.
+  LineTrial calibration(car, 1.);
+  Route marker{{1.60, .10, 0}, {1.60, .20, 0}, {1.60, .30, 0}};
+  for (int step=0; step<=20; ++step) {
+    Pose p = arc({.074, .133}, step * .125);
+    auto path = calibration.plan(p, marker);
+    require(!path.empty() && std::abs(path.back().x-1.) < 1e-6, "short calibration preview");
+  }
+  require(calibration.plan({}, {{.45,0,0}}).empty(), "short route obstacle");
+  require(calibration.plan({}, {{1.17,0,0}}).empty(), "short route nose margin");
   LineTrial t(car);
   Route backstop;
   for (int i = -15; i <= 15; ++i) backstop.push_back({6.5, .08 * i, 0});
