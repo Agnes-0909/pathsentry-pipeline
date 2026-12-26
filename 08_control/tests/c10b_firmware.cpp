@@ -127,9 +127,9 @@ public:
             checked(uc_hook_add(cpu, &hook, UC_HOOK_CODE, reinterpret_cast<void *>(after_turn_off),
                                 this, 0x080055a2, 0x080055a2));
         }
-        // Only the in-memory copy. Stub encoder sampling (fixed zero), menu keys,
-        // IMU, physical UART init/TX and LED. Keep telemetry packing, Turn_Off, PI and PWM.
-        for (auto pc : {0x08005358,0x08002622,0x08005128,0x080028b4,0x08004050,0x08002748})
+        // Only the in-memory copy. Stub menu keys, IMU, physical UART init/TX
+        // and LED. TIM4/8 counters default to zero, read and cleared by the image.
+        for (auto pc : {0x08002622,0x08005128,0x080028b4,0x08004050,0x08002748})
             write<uint16_t>(pc, 0x4770);
         set(UC_ARM_REG_SP, sp);
         run(0x08000130, 0x080022b8); // C runtime initialization, stop before main
@@ -157,12 +157,22 @@ public:
         write<uint8_t>(0x20000030,1);
         write<float>(vx,.5f);
     }
-    void telemetry(bool on) {
+    c10b::Feedback telemetry(bool on) {
         c10b::Decoder decoder;
         auto frame = read<std::array<uint8_t,24>>(0x200007d4);
         std::optional<c10b::Feedback> out;
         for (auto x : frame) out=decoder.push(x);
         check(out && out->enabled==on,"missing or incorrect switch feedback");
+        return *out;
+    }
+    // Supply simulated encoder counts, then pack the resulting single
+    // control sample immediately instead of waiting for a tenth update.
+    c10b::Feedback encoder_sample(int16_t a,int16_t b) {
+        write<uint16_t>(0x40000824,uint16_t(a));
+        write<uint16_t>(0x40013424,uint16_t(-b));
+        ticks(1);
+        call(0x08003d6c);
+        return telemetry(true);
     }
     void motor(bool on) { write<uint32_t>(key, on ? 0 : 1); }
     void low_voltage() { write<uint16_t>(supply, 900); }
@@ -321,6 +331,22 @@ void guarded_tests(const std::vector<uint8_t> &image, bool host_guard) {
 }
 
 void firmware_tests(const std::vector<uint8_t>& image,const std::vector<uint8_t>& original) {
+    Board coast(image,false);
+    exercise(coast,{.08,0});
+    coast.ticks(26);
+    for (int sign : {1,-1}) {
+        for (int channel : {0,1}) {
+            auto f=coast.encoder_sample(channel?0:sign,channel?sign:0);
+            std::printf("count %c=%+d v=%+.3f w=%+.3f\n",channel?'B':'A',sign,
+                        f.velocity.linear,f.velocity.angular);
+            check(coast.neutral() && coast.target()==0,"encoder changed inhibited drive");
+            check(f.velocity.linear==.013*sign && f.velocity.angular==.166*sign*(channel?1:-1),
+                  "one-count telemetry mismatch");
+        }
+    }
+    coast.ticks(10);
+    check(!coast.telemetry(true).velocity.linear && coast.neutral(),"counter did not clear");
+    std::puts("PASS single-count encoder telemetry with inhibited PWM");
     const c10b::Velocity turn{.08,-.123}; // Includes 0x85 in the payload.
     const auto drive = c10b::encode(turn), zero = c10b::encode({});
     auto locked = [&](Board& b) {
