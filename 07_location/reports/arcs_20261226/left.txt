@@ -1,0 +1,36 @@
+idle_check depth_frames=7 depth_sources=1 pose_frames=7 preview_frames=7 veto=0
+arc_check depth_frames=7 depth_sources=1 pose_frames=7 preview_frames=7 veto=0
+first_command_ns 1798275970181578718
+sample 0.0440764 26879 0 0 1 0 armed 28
+sample 0.0943768 26880 0 0 1 0 armed 23
+sample 0.144464 26881 0 0 1 0 armed 18
+sample 0.194177 26882 0 0 1 0 armed 13
+sample 0.244111 26883 0 0 1 0 armed 8
+sample 0.29418 26884 0 0 1 0 armed 3
+sample 0.39421 26885 0 0 1 0 armed 48
+sample 0.44419 26886 0 0 1 0 armed 43
+sample 0.494232 26887 0.026 -0.333 1 0 armed 38
+sample 0.544569 26888 0.013 -0.166 1 0 armed 34
+sample 0.594172 26889 0.026 0 1 0 armed 28
+sample 0.644217 26890 0.053 0 1 0 armed 23
+sample 0.694211 26891 0.067 0.166 1 0 armed 18
+sample 0.744682 26892 0.094 0.166 1 0 armed 14
+sample 0.794145 26893 0.094 0.166 1 0 armed 8
+sample 0.844228 26894 0.094 0.166 1 0 armed 3
+sample 0.944463 26895 0.094 0.166 1 0 armed 48
+sample 0.994155 26896 0.08 0.333 1 0 armed 43
+sample 1.04417 26897 0.094 0.166 1 0 armed 38
+sample 1.09425 26898 0.08 0 1 0 armed 33
+sample 1.1443 26899 0.08 0 1 0 armed 28
+sample 1.19413 26900 0.067 0.166 1 0 armed 23
+sample 1.24409 26901 0.08 0 1 0 armed 18
+sample 1.29418 26902 0.08 0 1 0 armed 13
+sample 1.34467 26903 0.067 0.166 1 0 armed 9
+sample 1.39412 26904 0.067 0.166 1 0 armed 3
+sample 1.49494 26905 0.094 0.166 1 0 armed 49
+sample 1.54453 26906 0.08 0 1 0 armed 44
+sample 1.59426 26907 0.08 0 1 0 armed 38
+sample 1.64414 26908 0.08 0 1 0 armed 33
+sample 1.69433 26909 0.067 0.166 1 0 armed 28
+sample 1.74468 26910 0.067 0.166 1 0 armed 24
+FAIL continuous preview unavailable

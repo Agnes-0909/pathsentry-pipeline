@@ -2,6 +2,7 @@
 // Floor mode requires physical containment and an operator at the power cutoff.
 #include <geometry_msgs/msg/twist.hpp>
 #include <pathsentry/msg/location.hpp>
+#include <pathsentry/msg/obstacles.hpp>
 #include <rapidjson/document.h>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
@@ -67,11 +68,13 @@ State read_state(const std::string& text, bool sim) {
 }
 
 int run(bool sim, const std::string& profile) {
-  const bool passive = profile == "off";
+  const bool passive = profile == "off" || profile == "arc_check";
   const bool continuous = profile == "continuous30";
-  const bool straight = profile == "straight" || continuous;
-  const double duration = continuous ? 4.0 : 1.60;
-  const double stop_distance = continuous ? .27 : .10;
+  const int direction = profile == "arc_left" ? 1 : profile == "arc_right" ? -1 : 0;
+  const bool monitor_arc = direction || profile == "arc_check";
+  const bool bounded = profile == "straight" || continuous || direction;
+  const double duration = direction ? 3.0 : continuous ? 4.0 : 1.60;
+  const double stop_distance = direction ? .18 : continuous ? .27 : .10;
   auto node = rclcpp::Node::make_shared("c10b_bench");
   rclcpp::executors::SingleThreadedExecutor exec;
   exec.add_node(node);
@@ -84,9 +87,30 @@ int run(bool sim, const std::string& profile) {
   double last_clear = 0;
   int64_t last_source = 0;
   using Location = pathsentry::msg::Location;
+  using Cloud = pathsentry::msg::Obstacles;
   rclcpp::Subscription<Location>::SharedPtr location;
   rclcpp::Subscription<Status>::SharedPtr preview;
-  if (continuous) {
+  rclcpp::Subscription<Cloud>::SharedPtr cloud;
+  int clouds = 0;
+  int64_t last_depth = 0;
+  double x0 = 0, y0 = 0, yaw0 = 0;
+  if (monitor_arc) {
+    // A clear planner preview might propose a different path. Veto the
+    // entire short-arc corridor directly in the current rear-axle frame.
+    cloud = node->create_subscription<Cloud>(
+        "/pathsentry/perception/obstacles", rclcpp::QoS(2).best_effort(), [&](const Cloud& m) {
+          auto stamp = rclcpp::Time(m.header.stamp).nanoseconds();
+          auto age = node->now().nanoseconds() - stamp;
+          if (!m.observed || !m.is_mock || m.header.frame_id != "base_link" ||
+              stamp <= last_depth || age < 0 || age >= 250000000) veto = true;
+          for (auto p : m.points)
+            if (!std::isfinite(p.x) || !std::isfinite(p.y) ||
+                (p.x >= -.08 && p.x <= .72 && std::abs(p.y) <= .43)) veto = true;
+          last_depth = stamp;
+          ++clouds;
+        });
+  }
+  if (continuous || monitor_arc) {
     // Visual-only preview remains possible when fusion excludes the wheels.
     // Require fresh paired observations separately for this attended test.
     location = node->create_subscription<Location>(
@@ -96,6 +120,20 @@ int run(bool sim, const std::string& profile) {
           if (!m.is_mock || !m.tracking || !m.wheel_available || m.vision_rejected ||
               stamp <= last_source || age < 0 || age >= 350000000)
             veto = true;
+          if (monitor_arc) {
+            const auto& p = m.pose.pose;
+            const double yaw = 2 * std::atan2(p.orientation.z,p.orientation.w);
+            if (!paired_frames) {
+              x0 = p.position.x;
+              y0 = p.position.y;
+              yaw0 = yaw;
+            }
+            const auto angle = (yaw-yaw0)*direction;
+            if (m.header.frame_id != "odom" || m.child_frame_id != "base_link" ||
+                !(std::abs(std::hypot(p.orientation.z,p.orientation.w)-1.) < .001 &&
+                  std::hypot(p.position.x-x0,p.position.y-y0) < .25 &&
+                  angle > -.08 && angle < .55)) veto = true;
+          }
           last_source = stamp;
           ++paired_frames;
         });
@@ -108,7 +146,13 @@ int run(bool sim, const std::string& profile) {
         });
   }
   auto check_preview = [&] {
-    if (!continuous) return;
+    if (!continuous && !monitor_arc) return;
+    if (monitor_arc) {
+      auto depth_age = node->now().nanoseconds() - last_depth;
+      require(cloud->get_publisher_count() == 1, "arc depth source count");
+      require(clouds >= 5, "arc depth sample count");
+      require(depth_age >= 0 && depth_age < 250000000, "arc depth stale");
+    }
     auto age = node->now().nanoseconds() - last_source;
     require(paired_frames >= 5 && age >= 0 && age < 350000000 &&
             location->get_publisher_count() == 1, "continuous localization unavailable");
@@ -156,14 +200,33 @@ int run(bool sim, const std::string& profile) {
             !s.target && !s.turn && (passive || s.ready), "not stationary and idle");
     require(Clock::now() < until, "no fresh frames");
   } while (s.frame < first + 10);
+  if (monitor_arc) {
+    // C10B may be discovered before the camera participants. Only wait
+    // while disarmed, with zero target, stationary and an unchanged switch.
+    auto diagnostic = [&](const char* phase) {
+      std::cout << phase << " depth_frames=" << clouds << " depth_sources="
+                << cloud->get_publisher_count() << " pose_frames=" << paired_frames
+                << " preview_frames=" << clear_frames << " veto=" << veto << '\n';
+    };
+    diagnostic("idle_check");
+    const auto deadline = Clock::now() + 3500ms;
+    while (!veto && (clouds < 5 || paired_frames < 5 || clear_frames < 5) &&
+           Clock::now() < deadline) {
+      pump();
+      require(!s.armed && s.owner=="idle" && !s.target && !s.turn && s.zero() &&
+              s.stopped && (passive || s.ready), "idle state changed during discovery");
+    }
+    diagnostic("arc_check");
+  }
   check_preview();
   if (passive) {
     std::cout << "PASS OFF frames=" << first << ".." << s.frame << " rejected=" << s.rejected << '\n';
     return 0;
   }
   Twist cmd;
-  cmd.angular.z = profile == "positive" ? .15 : profile == "negative" ? -.15 : 0.;
-  cmd.linear.x = cmd.angular.z ? .065 : .08;
+  cmd.angular.z = direction ? direction*.15 :
+                  profile == "positive" ? .15 : profile == "negative" ? -.15 : 0.;
+  cmd.linear.x = !direction && cmd.angular.z ? .065 : .08;
   auto request_stop = [&] {
     auto f = stop->async_send_request(std::make_shared<Stop::Request>());
     require(exec.spin_until_future_complete(f, 300ms) == rclcpp::FutureReturnCode::SUCCESS &&
@@ -193,16 +256,18 @@ int run(bool sim, const std::string& profile) {
       if (s.stamp > start + .15)
         require(s.target == cmd.linear.x && s.turn == cmd.angular.z, "unexpected target");
       if (s.frame > seen && s.v > .02) ++moving;
-      if (straight && s.frame > seen) {
+      if (bounded && s.frame > seen) {
         require(s.stamp >= observed_at && s.stamp - observed_at < .16 &&
-                s.v >= 0 && s.v <= .15 && std::abs(s.w) <= .85, "straight feedback bounds");
+                s.v >= 0 && s.v <= .15 && std::abs(s.w) <= .85, "floor feedback bounds");
         const double dt = s.stamp - observed_at;
         travel += .5 * (s.v + previous_speed) * dt;
-        if (continuous) {
+        if (continuous || direction) {
           if (s.v > .02) last_roll = s.stamp;
           yaw += .5 * (s.w + previous_yaw_rate) * dt;
           previous_yaw_rate = s.w;
-          require(std::abs(yaw) < .14 && std::abs(s.w) < .50 && s.v < .135,
+          const bool turn_ok = direction ? (direction*yaw > -.085 && direction*yaw < .55) :
+                                           (std::abs(yaw) < .14 && std::abs(s.w) < .50);
+          require(turn_ok && s.v < .135,
                   "continuous feedback deviation");
           require(!last_roll || s.stamp - last_roll < .30, "wheel response lost");
         }
@@ -213,9 +278,11 @@ int run(bool sim, const std::string& profile) {
       }
       seen = s.frame;
       const auto now = seconds();
-      if (straight && now - start > 1.) require(moving >= 2, "no wheel response");
+      if (bounded && now - start > 1.) require(moving >= 2, "no wheel response");
       require(!last || now - last < .12, "scheduler stall");
       if (now >= next && now < start + duration) {
+        if (direction && !last)
+          std::cout << "first_command_ns " << node->now().nanoseconds() << '\n';
         pub->publish(cmd);
         last = now;
         next = now + .05;
@@ -224,6 +291,7 @@ int run(bool sim, const std::string& profile) {
     const bool moved = moving >= 3 && s.v > .02;
     const bool timeout = profile == "timeout";
     const double event = timeout ? last : seconds();
+    if (direction) std::cout << "stop_request_ns " << node->now().nanoseconds() << '\n';
     if (!timeout) request_stop();
     while (s.armed && seconds() < event + .45) pump();
     require(!s.armed && s.owner == "idle" && !s.target && !s.turn &&
@@ -242,7 +310,7 @@ int run(bool sim, const std::string& profile) {
       else if (++zeros == 1) zero_since = s.stamp;
       if (s.stopped && zeros >= 12 && s.stamp - event >= 1.4) {
         require(moved, "no sustained motion");
-        if (straight)
+        if (bounded)
           std::cout << profile << " request_s=" << event - start << " raw_m_at_stop=" << travel
                     << " cause=" << (travel >= stop_distance ? "distance" : "time") << '\n';
         std::cout << "PASS " << profile << " disarm_ms=" << 1000 * disarm
@@ -266,7 +334,8 @@ int main(int argc, char** argv) {
   const bool stand = profile == "off" || profile == "stop" || profile == "timeout" ||
                      profile == "positive" || profile == "negative";
   const bool allowed = (stand && (sim || mode == "--attended-stand")) ||
-                       ((profile == "straight" || profile == "continuous30") &&
+                       ((profile == "straight" || profile == "continuous30" || profile == "arc_check" ||
+                         profile == "arc_right" || profile == "arc_left") &&
                         (sim || mode == "--attended-contained"));
   if (!allowed || env("ROS_LOCALHOST_ONLY") != "1" ||
       env("ROS_DOMAIN_ID") != (sim ? "83" : "0")) return 1;
