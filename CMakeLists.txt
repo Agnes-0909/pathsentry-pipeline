@@ -108,6 +108,10 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/gs130w.yaml
     ${CMAKE_CURRENT_SOURCE_DIR}/10_planning/reports/course4_cells_20261226.csv)
+  add_test(NAME completed_arcs COMMAND steering_course
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/gs130w.yaml
+    ${CMAKE_CURRENT_SOURCE_DIR}/10_planning/reports/course4_cells_20261226.csv --completed-arcs)
   target_link_libraries(test_line_trial PRIVATE planning)
   add_test(NAME line_trial COMMAND test_line_trial
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml
@@ -228,8 +232,9 @@ if(BUILD_TESTING)
   add_dependencies(test_stereo test_pipeline planner_node visual_node fusion_node)
   add_test(NAME ros_stereo COMMAND test_stereo sim)
   add_test(NAME ros_preview COMMAND test_stereo preview)
+  add_test(NAME ros_arc_preview COMMAND test_stereo arc_preview)
   add_test(NAME ros_wheel_conflict COMMAND test_stereo wheel_conflict)
-  set_tests_properties(ros_stereo ros_preview ros_wheel_conflict PROPERTIES TIMEOUT 35
+  set_tests_properties(ros_stereo ros_preview ros_arc_preview ros_wheel_conflict PROPERTIES TIMEOUT 35
     ENVIRONMENT "ROS_LOCALHOST_ONLY=1;ROS_DOMAIN_ID=75;LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}:$ENV{LD_LIBRARY_PATH}")
   foreach(mode IN ITEMS mock serial)
     add_test(NAME ros_${mode} COMMAND test_pipeline ${mode})

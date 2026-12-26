@@ -45,10 +45,13 @@ StereoPair texture() {
   pair.right.assign(b.datastart, b.dataend);
   return pair;
 }
-void preview_test() {
+void preview_test(bool arcs = false) {
   auto ns = "/planner_test_" + std::to_string(getpid());
   auto node = std::make_shared<rclcpp::Node>("injector", ns);
-  Process process("planner_node", ns);
+  std::vector<std::string> options;
+  if (arcs)
+    options={"-p","line_trial:=true","-p","goal_x:=3.5","-p","arc_preview:=true"};
+  Process process("planner_node", ns, "", options);
   auto pose = node->create_publisher<Location>(ps::location, ps::latest());
   auto cloud = node->create_publisher<Obstacles>("perception/obstacles", ps::latest());
   std::string reason;
@@ -79,7 +82,14 @@ void preview_test() {
     o.source_frame = id;
     o.is_mock = true;
     o.observed = scenario != 2;
-    if (scenario == 1) o.points.push_back(ps::point_msg({1.8f, 0, 0.1f}));
+    if (arcs) {
+      l.wheel_available = scenario != 7;
+      if (scenario == 1 || scenario == 6) {
+        l.pose.pose.position.x = 3.35;
+        l.pose.pose.position.y = scenario == 1 ? .03 : -.03;
+      }
+      if (scenario == 8) l.pose.pose.position.x = 3.48;
+    } else if (scenario == 1) o.points.push_back(ps::point_msg({1.8f, 0, 0.1f}));
     if (scenario == 3) o.points.push_back(ps::point_msg({.25f, 0, 0.1f}));
     if (scenario == 4) l.tracking = false;
     if (scenario == 5)
@@ -92,6 +102,23 @@ void preview_test() {
   scenario = 1;
   wait_for(
       node, [&] { return speed > 0 && std::abs(turn) > 0.001; }, tick, "steer");
+  if (arcs) {
+    check(turn < -.089 && turn > -.091, "wrong preview right gain or lookahead");
+    scenario = 6;
+    wait_for(node, [&] { return speed > 0 && turn > .122 && turn < .124; }, tick,
+             "preview left gain");
+    scenario = 7;
+    wait_for(node, [&] { return reason=="localization_unavailable" && !speed && !turn; }, tick,
+             "require wheel pairing");
+    scenario = 8;
+    wait_for(node, [&] { return reason=="goal_reached" && !speed && !turn; }, tick,
+             "terminal preview stop");
+    check(!node->count_publishers(ps::trial_command) && !node->count_publishers(ps::request),
+          "arc preview sent a real command");
+    process.stop_cleanly();
+    std::cout << "PASS mock steering, paired pose, goal stop and command isolation\n";
+    return;
+  }
   wait_for(
       node, [&] { return reason == "timeout" && speed == 0; }, [] {}, "timeout stop");
   for (auto why : {"depth_unknown", "blocked", "localization_unavailable", "stale"}) {
@@ -146,6 +173,7 @@ void wheel_conflict_test() {
 void test(const std::string& mode) {
   if (mode == "wheel_conflict") return wheel_conflict_test();
   if (mode == "preview") return preview_test();
+  if (mode == "arc_preview") return preview_test(true);
   bool sim = mode == "sim", c10b = mode == "c10b";
   check(sim || c10b || mode == "x5", "expected sim, x5 or c10b");
   auto ns = "/stereo_test_" + std::to_string(getpid());

@@ -7,8 +7,30 @@ namespace ps {
 class LineTrial {
  public:
   const double goal;
-  explicit LineTrial(const Vehicle& car, double end = 5.5) : goal(end), planner(car, goal, .05) {
+  explicit LineTrial(const Vehicle& car, double end = 5.5, bool arc_preview = false)
+      : goal(end), vehicle(car), preview(arc_preview), planner(car, goal, .05) {
     if (!std::isfinite(end) || end < 1. || end > 5.5) throw std::invalid_argument("invalid goal");
+    if (preview && (!vehicle.mock || goal != 3.5))
+      throw std::invalid_argument("arc_preview requires mock geometry and a 3.5 m goal");
+  }
+  Speed track(Pose p, const Route& path) const {
+    if (path.empty()) return {};
+    // Extend the tangent only for steering. The plan and stop stay at goal.
+    // Keep the full lookahead on approach, then shorten it smoothly on
+    // the return so the controller has time to settle back on y=0.
+    const double remaining = goal-p.x;
+    const double ahead = preview ? .20+.08*std::clamp((remaining-.80)/.50,0.,1.) : .28;
+    auto u = remaining < ahead
+                 ? pursuit(vehicle,p,{p,{p.x+ahead,0,0}},ahead)
+                 : pursuit(vehicle,p,path,ahead);
+    if (!preview || !u.w) return u;
+    // Single-speed fit, restricted to preview. Blend the nominal curvature
+    // gain with the observed ratio to avoid extrapolating the full correction.
+    constexpr double nominal_radius = .08/.15;
+    const double observed_radius = u.w < 0 ? .3329 : .5847;
+    const double gain = .5 + .5 * nominal_radius/observed_radius;
+    const double limit = std::min(.15,u.v/vehicle.radius);
+    return {u.v,std::clamp(u.w/gain,-limit,limit)};
   }
   bool finished() const { return reached; }
   Route plan(Pose p, const Route& world) {
@@ -54,6 +76,8 @@ class LineTrial {
     return planner.plan(p, merged);
   }
  private:
+  const Vehicle& vehicle;
+  const bool preview;
   Planner planner;
   Route carton;
   bool terminal = false, reached = false;

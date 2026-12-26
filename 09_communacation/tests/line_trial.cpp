@@ -9,6 +9,22 @@ void require(bool ok, const char* what) {
 }
 
 void verify(const Vehicle& car) {
+  Vehicle real=car;
+  real.mock=false;
+  bool rejected=false;
+  try { LineTrial invalid(real,3.5,true); }
+  catch (const std::invalid_argument&) { rejected=true; }
+  require(rejected,"arc preview cannot drive a non-mock vehicle");
+  LineTrial calibrated(car,3.5,true);
+  require(!calibrated.track({},{}).v && !calibrated.track({},{}).w,"preview stop");
+  require(calibrated.track({},{{.3,0,0}}).w==0,"preview straight");
+  auto turn_right=calibrated.track({},{{.3,-.05,0}});
+  auto turn_left=calibrated.track({},{{.3,.05,0}});
+  require(turn_right.w<0 && turn_left.w>0 && -turn_right.w<turn_left.w &&
+          turn_left.v==turn_right.v && turn_left.v==.08,
+          "directional preview");
+  require(calibrated.track({},{{.2,.18,0}}).w==.15 &&
+          calibrated.track({},{{.2,-.18,0}}).w==-.15,"measured command envelope");
   // Short calibration preview ends well before the reference target.
   // It must still reject objects in the stopping envelope or the route.
   LineTrial calibration(car, 1.);

@@ -15,6 +15,8 @@
 
 ## 单次绕箱回线
 
+[左右转实测与 4 米预览](../07_location/reports/left_after_update_20261226/README.md)采用两次完整短弧拟合的曲率。双目 launch 可选 `line_trial:=true goal_x:=3.5 arc_preview:=true`，只在 `mock: 1` 下允许启动，使用 `planning/preview` 检查转向建议。接近终点时，前视距离从 28 cm 缩到 20 cm，按左右方向分别补偿，偏航角速度限制在 ±0.15 rad/s。此选项默认关闭，禁用于非模拟车体标定。短弧标定继续使用 `goal_x=1.0` 且关闭这项补偿。
+
 [4 m 场地记录与对照图](reports/course4_20261226.md)区分了静止实车预览和虚拟底盘运动。默认关闭 `line_trial`。开启后，[单次规划](include/ps/line_trial.hpp)以起步后轴为原点。`stereo.launch.xml` 的 `goal_x` 默认 3.5 m，直接运行节点时默认 5.5 m。双目 launch 不启动控制驱动。
 
 针对单个静止纸箱，首次观测正面后保留 32 cm 纵深，横向至少覆盖中线两侧各 15 cm。实际边界可能超过估计。车身余量在常规 12 cm 上增加 5 cm。常规回线空间不足时搜索更早回线的平滑轨迹，仍检查转弯半径、车身与终点车头净空。按虚拟底盘响应预留 3 cm 请求停车，横向和航向满足要求时发布 `goal_reached`，到站后不再重新起步。

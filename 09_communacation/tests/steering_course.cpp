@@ -3,6 +3,7 @@
 #include "trial_course.hpp"
 #include <iomanip>
 #include <iostream>
+#include <string_view>
 
 namespace {
 using namespace ps;
@@ -24,6 +25,13 @@ constexpr Response models[] = {
     {"ideal",1,1}, vision, {"fusion",nominal_radius/.3419,nominal_radius/.6096},
     {"wheel",nominal_radius/.3900,nominal_radius/.9138}};
 
+// Keep the interrupted-run replay above reproducible. The second set uses
+// the complete left arc in 07_location/reports/left_after_update_20261226.
+constexpr Response completed[] = {
+    {"ideal",1,1}, {"visual",nominal_radius/.3329,nominal_radius/.5847},
+    {"fusion",nominal_radius/.3419,nominal_radius/.6073},
+    {"wheel",nominal_radius/.3900,nominal_radius/.9557}};
+
 Speed candidate(const Vehicle& car, Speed request) {
   const double limit=std::min(.30,request.v/car.radius);
   return {request.v,std::clamp(request.w/vision.gain(request.w),-limit,limit)};
@@ -40,8 +48,8 @@ struct Result {
 };
 
 Result simulate(const Vehicle& car, const course::Room& room, course::RangeCamera& camera,
-                Response plant, bool compensate) {
-  LineTrial trial(car,course::goal);
+                Response plant, bool compensate, bool updated) {
+  LineTrial trial(car,course::goal,updated && compensate);
   Result r;
   std::deque<Pose> history;
   Speed demand, actual, pending;
@@ -57,11 +65,10 @@ Result simulate(const Vehicle& car, const course::Room& room, course::RangeCamer
       Route world;
       for (const auto& q:scene.obstacles) world.push_back(compose(r.p,{q.x,q.y,0}));
       const auto path=scene.observed ? trial.plan(r.p,world) : Route{};
-      pending=pursuit(car,r.p,path);
-      if (!path.empty() && course::goal-r.p.x<.28)
-        pending=pursuit(car,r.p,{r.p,{r.p.x+.28,0,0}});
+      pending=trial.track(r.p,path);
       if (!pending.v) stopped=tick;
-      if (compensate) pending=candidate(car,pending);
+      if (compensate && !updated) pending=candidate(car,pending);
+      if (updated && compensate) check(std::abs(pending.w)<=.15,"arc preview limit");
       check(pending.v>=0 && pending.v<=.08 && std::abs(pending.w)<=pending.v/car.radius+1e-9,
             "command limit");
       r.max_w=std::max(r.max_w,std::abs(pending.w));
@@ -95,7 +102,8 @@ Result simulate(const Vehicle& car, const course::Room& room, course::RangeCamer
 }  // namespace
 
 int main(int argc, char** argv) try {
-  check(argc==4,"vehicle YAML, stereo YAML and obstacle CSV required");
+  const bool updated=argc==5 && std::string_view(argv[4])=="--completed-arcs";
+  check(argc==4 || updated,"vehicle YAML, stereo YAML and obstacle CSV [--completed-arcs]");
   Vehicle car(argv[1]);
   course::RangeCamera camera(car,argv[2]);
   course::Room room(argv[3]);
@@ -103,14 +111,16 @@ int main(int argc, char** argv) try {
   check(candidate(car,{.08,-.15}).w>-.15 && candidate(car,{.08,.15}).w>.15,
         "asymmetric correction direction");
   std::cout<<"plant,compensated,reached,passed,first_m,peak_m,gap_m,tail_m,x_m,y_m,yaw_deg,max_w\n";
-  for (auto plant:models) for (bool compensate:{false,true}) {
-    auto r=simulate(car,room,camera,plant,compensate);
+  const auto& responses=updated ? completed : models;
+  for (auto plant:responses) for (bool compensate:{false,true}) {
+    auto r=simulate(car,room,camera,plant,compensate,updated);
     std::cout<<std::fixed<<std::setprecision(6)<<plant.name<<','<<compensate<<','
              <<r.reached<<','<<r.accepted()<<','<<r.first<<','<<r.peak<<','
              <<r.clearance<<','<<r.tail<<','<<r.p.x<<','<<r.p.y<<','<<r.p.yaw/rad<<','
              <<r.max_w<<std::endl;
     if (plant.right==1 && !compensate) check(r.accepted(),"nominal baseline failed");
     if (plant.right==vision.right && compensate) check(r.accepted(),"matched plant failed");
+    if (updated && compensate) check(r.accepted(),"completed arc preview outside limits");
   }
 } catch(const std::exception& e) {
   std::cerr<<e.what()<<'\n';

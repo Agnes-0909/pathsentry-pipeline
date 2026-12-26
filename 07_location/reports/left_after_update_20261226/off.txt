@@ -1,0 +1,23 @@
+idle_check depth_frames=0 depth_sources=0 pose_frames=10 preview_frames=9 veto=0 depth_window_ms=0 peak_depth_age_ms=0
+arc_check depth_frames=17 depth_sources=1 pose_frames=31 preview_frames=31 veto=0 depth_window_ms=1069.51 peak_depth_age_ms=161.088
+PASS OFF frames=96096..96131 rejected=0
+idle_check depth_frames=0 depth_sources=0 pose_frames=0 preview_frames=0 veto=0 depth_window_ms=0 peak_depth_age_ms=0
+arc_check depth_frames=17 depth_sources=1 pose_frames=18 preview_frames=18 veto=0 depth_window_ms=1052.67 peak_depth_age_ms=168.164
+PASS OFF frames=96176..96228 rejected=0
+idle_check depth_frames=0 depth_sources=1 pose_frames=1 preview_frames=1 veto=0 depth_window_ms=0 peak_depth_age_ms=0
+arc_check depth_frames=17 depth_sources=1 pose_frames=18 preview_frames=18 veto=0 depth_window_ms=1063.49 peak_depth_age_ms=162.226
+PASS OFF frames=96253..96282 rejected=0
+seconds=30 moving=448 late_intervals=0 tracking=448 paired=448
+mock_preview=448
+stage,count,p50_ms,p95_ms,p99_ms,max_ms
+camera,450,28.8017,29.4327,30.0462,32.8003
+camera_to_cloud,447,61.8674,66.8877,70.0679,75.0732
+capture_gap,447,66.6672,66.6891,66.7153,133.303
+cloud,448,90.7153,95.7486,99.5159,103.989
+cloud_minus_pose,448,0.738081,0.953164,1.5297,1.76175
+h2,450,70.5184,71.8083,72.9193,75.2352
+moving_preview,448,91.0633,96.45,100.437,105.238
+output_gap,447,66.5908,72.1169,75.5609,136.786
+pose,448,90.0149,95.1907,98.4075,103.453
+previous_age,447,157.895,163.237,167.613,237.726
+visual,448,89.6739,94.5188,97.5637,102.457

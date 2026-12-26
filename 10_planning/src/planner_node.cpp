@@ -44,13 +44,7 @@ class Preview : public rclcpp::Node {
       path.poses.push_back(m);
     }
     paths->publish(path);
-    // Near the endpoint keep a full steering lookahead on the reference
-    // tangent. The actual path and stopping decision still end at goal_x.
-    auto u = pursuit(car, pose, route);
-    if (trial && !route.empty() && trial->goal - pose.x < .28) {
-      const Route tangent{pose, {pose.x + .28,0,0}};
-      u = pursuit(car,pose,tangent);
-    }
+    auto u = trial ? trial->track(pose,route) : pursuit(car,pose,route);
     Twist m;
     m.header = header;
     m.header.frame_id = "base_link";
@@ -107,9 +101,12 @@ class Preview : public rclcpp::Node {
 
  public:
   Preview() : Node("planning_preview") {
+    const bool arc_preview = declare_parameter<bool>("arc_preview",false);
     if (declare_parameter<bool>("line_trial",false)) {
-      trial.emplace(car,declare_parameter<double>("goal_x",5.5));
+      trial.emplace(car,declare_parameter<double>("goal_x",5.5),arc_preview);
       if (!car.mock) commands = create_publisher<Twist>(trial_command,4);
+    } else if (arc_preview) {
+      throw std::invalid_argument("arc_preview requires line_trial");
     }
     paths = create_publisher<Path>("planning/path", 1);
     preview = create_publisher<Twist>("planning/preview", 1);
