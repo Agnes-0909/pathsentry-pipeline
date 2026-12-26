@@ -1,11 +1,87 @@
 #include "ps/depth.hpp"
 
+#include <cstdint>
 #include <map>
 #include <opencv2/imgproc.hpp>
 namespace ps {
+namespace {
+constexpr int disparities = 64;
+constexpr int half = 4;
+
+// Compare local brightness order instead of absolute exposure in the two ISPs.
+uint64_t census(const cv::Mat& image, int x, int y) {
+  uint64_t bits = 0;
+  const auto centre = image.at<uint8_t>(y, x);
+  for (int j = -3; j <= 3; ++j) {
+    const auto* row = image.ptr<uint8_t>(y + j) + x;
+    for (int i = -3; i <= 3; ++i) bits = (bits << 1) | (row[i] > centre);
+  }
+  return bits;
+}
+
+// A smooth patch can yield a large, internally consistent disparity even
+// when SGBM finds the same false match in both directions. Check 9x9 ZNCC.
+bool correlated(const cv::Mat& left, const cv::Mat& right, int x, int xr, int y) {
+  constexpr int area = (2 * half + 1) * (2 * half + 1);
+  int l = 0, r = 0, ll = 0, rr = 0, lr = 0;
+  for (int j = -half; j <= half; ++j) {
+    const auto* a = left.ptr<uint8_t>(y + j) + x;
+    const auto* b = right.ptr<uint8_t>(y + j) + xr;
+    for (int i = -half; i <= half; ++i) {
+      l += a[i];
+      r += b[i];
+      ll += a[i] * a[i];
+      rr += b[i] * b[i];
+      lr += a[i] * b[i];
+    }
+  }
+  const int vl = area * ll - l * l, vr = area * rr - r * r, cov = area * lr - l * r;
+  // Require a standard deviation of 2 grey levels and correlation >= 0.6.
+  return std::min(vl, vr) >= 4 * area * area && cov > 0 &&
+         double(cov) * cov >= .36 * double(vl) * vr;
+}
+
+void check_matches(const cv::Mat& left, const cv::Mat& right, cv::Mat& d) {
+  cv::parallel_for_(cv::Range(0, d.rows), [&](const cv::Range& rows) {
+    std::vector<uint64_t> codes(d.cols);
+    for (int y = rows.start; y < rows.end; ++y) {
+      auto* row = d.ptr<float>(y);
+      if (y < half || y >= d.rows - half) {
+        std::fill_n(row, d.cols, -2.f);
+        continue;
+      }
+      for (int x = half; x < d.cols - half; ++x) codes[x] = census(left, x, y);
+      for (int x = 0; x < d.cols; ++x) {
+        const float disp = row[x];
+        row[x] = -2.f;  // Unknown, never a depth sample or free-space support.
+        if (disp < 6 || disp >= 126 || x >= d.cols - half) continue;
+        const int xr = x - cvRound(disp * .5f);
+        if (xr < half || !correlated(left, right, x, xr, y)) continue;
+        // Search back along the epipolar line. Allow rounding by one pixel
+        // but reject equally good or better matches outside the local peak.
+        const auto code = census(right, xr, y);
+        auto cost = [&](int u) { return __builtin_popcountll(code ^ codes[u]); };
+        int best = cost(x);
+        if (x > half) best = std::min(best, cost(x - 1));
+        if (x + 1 < d.cols - half) best = std::min(best, cost(x + 1));
+        bool unique = true;
+        const int end = std::min(d.cols - half, xr + disparities);
+        for (int u = xr; u < end; ++u) {
+          if (std::abs(u - x) > 2 && cost(u) <= best) {
+            unique = false;
+            break;
+          }
+        }
+        if (unique) row[x] = disp;
+      }
+    }
+  });
+}
+}  // namespace
+
 Depth::Depth(const Stereo& s)
     : st(s),
-      matcher(cv::StereoSGBM::create(0, 64, 5, 200, 800, 1, 31, 12, 60, 2,
+      matcher(cv::StereoSGBM::create(0, disparities, 5, 200, 800, 1, 31, 12, 60, 2,
                                      cv::StereoSGBM::MODE_SGBM_3WAY)) {}
 cv::Mat Depth::compute(const cv::Mat& l, const cv::Mat& r) {
   cv::Mat a, b, d;
@@ -13,6 +89,7 @@ cv::Mat Depth::compute(const cv::Mat& l, const cv::Mat& r) {
   cv::resize(r, b, {320, 272}, 0, 0, cv::INTER_AREA);
   matcher->compute(a, b, d);
   d.convertTo(d, CV_32F, 2. / 16);  // full-resolution pixel disparity
+  check_matches(a, b, d);
   return d;
 }
 Scene Depth::project(const cv::Mat& disparity, const std::vector<Box>& boxes) const {

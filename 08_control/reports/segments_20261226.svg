@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 810" width="1120" height="810">
+<rect width="1120" height="810" fill="#f2f6fa"/>
+<g fill="#17354C" font-family="PingFang SC, Noto Sans CJK SC, sans-serif">
+<text x="48" y="57" font-size="31" font-weight="bold">四段低速直行　停车位置与航向</text>
+<text x="1072" text-anchor="end" y="55" font-size="16" fill="#4b6277">RDK X5　/　GS130W　/　C10B　　 2026.12.26</text>
+<text x="48" y="95" font-size="18">本轮卷尺约 47 cm，融合估计 47.19 cm。以第 1 段起点为原点，向左为正，向右为负。</text>
+<rect x="48" y="124" width="325" height="80" rx="12" fill="white"/><path d="M71 164h31" stroke="#2664AF" stroke-width="4"/><circle cx="86" cy="164" r="5" fill="#2664AF"/><text x="117" y="171" font-size="20">双目</text><text x="345" y="173" text-anchor="end" font-weight="bold" fill="#2664AF" font-size="25">46.64 cm</text>
+<rect x="398" y="124" width="325" height="80" rx="12" fill="white"/><path d="M421 164h31" stroke="#B9691A" stroke-width="4"/><circle cx="436" cy="164" r="5" fill="#B9691A"/><text x="467" y="171" font-size="20">轮速</text><text x="695" y="173" text-anchor="end" font-weight="bold" fill="#B9691A" font-size="25">47.77 cm</text>
+<rect x="748" y="124" width="325" height="80" rx="12" fill="white"/><path d="M771 164h31" stroke="#008270" stroke-width="4"/><circle cx="786" cy="164" r="5" fill="#008270"/><text x="817" y="171" font-size="20">融合</text><text x="1045" y="173" text-anchor="end" font-weight="bold" fill="#008270" font-size="25">47.19 cm</text>
+<rect x="48" y="225" width="1025" height="232" rx="14" fill="white"/><text x="73" y="261" font-size="19" font-weight="bold">累计横向偏移（mm）</text>
+<path d="M125 293H1035" stroke="#DCE5ED" stroke-width="1"/><text x="106" y="298" font-size="15" fill="#516679" text-anchor="end">+1</text>
+<path d="M125 315.6666666666667H1035" stroke="#91A6BA" stroke-width="1.5"/><text x="106" y="320.6666666666667" font-size="15" fill="#516679" text-anchor="end">0</text>
+<path d="M125 338.3333333333333H1035" stroke="#DCE5ED" stroke-width="1"/><text x="106" y="343.3333333333333" font-size="15" fill="#516679" text-anchor="end">-1</text>
+<path d="M125 361H1035" stroke="#DCE5ED" stroke-width="1"/><text x="106" y="366" font-size="15" fill="#516679" text-anchor="end">-2</text>
+<path d="M125 383.6666666666667H1035" stroke="#DCE5ED" stroke-width="1"/><text x="106" y="388.6666666666667" font-size="15" fill="#516679" text-anchor="end">-3</text>
+<path d="M125 406.3333333333333H1035" stroke="#DCE5ED" stroke-width="1"/><text x="106" y="411.3333333333333" font-size="15" fill="#516679" text-anchor="end">-4</text>
+<path d="M125 429H1035" stroke="#DCE5ED" stroke-width="1"/><text x="106" y="434" font-size="15" fill="#516679" text-anchor="end">-5</text>
+<polyline points="145,315.67 361,310.59 577,310.82 793,380.34 1009,412.61" fill="none" stroke="#B9691A" stroke-width="2.2" />
+<circle cx="145" cy="315.67" r="5" fill="#B9691A" stroke="white" stroke-width="1.3"/><circle cx="361" cy="310.59" r="5" fill="#B9691A" stroke="white" stroke-width="1.3"/><circle cx="577" cy="310.82" r="5" fill="#B9691A" stroke="white" stroke-width="1.3"/><circle cx="793" cy="380.34" r="5" fill="#B9691A" stroke="white" stroke-width="1.3"/><circle cx="1009" cy="412.61" r="5" fill="#B9691A" stroke="white" stroke-width="1.3"/><polyline points="145,315.67 361,360.17 577,325.89 793,321.06 1009,373.28" fill="none" stroke="#2664AF" stroke-width="2.2" />
+<circle cx="145" cy="315.67" r="5" fill="#2664AF" stroke="white" stroke-width="1.3"/><circle cx="361" cy="360.17" r="5" fill="#2664AF" stroke="white" stroke-width="1.3"/><circle cx="577" cy="325.89" r="5" fill="#2664AF" stroke="white" stroke-width="1.3"/><circle cx="793" cy="321.06" r="5" fill="#2664AF" stroke="white" stroke-width="1.3"/><circle cx="1009" cy="373.28" r="5" fill="#2664AF" stroke="white" stroke-width="1.3"/><polyline points="145,315.67 361,340.34 577,364.86 793,386.72 1009,423.21" fill="none" stroke="#008270" stroke-width="3" />
+<circle cx="145" cy="315.67" r="5" fill="#008270" stroke="white" stroke-width="1.3"/><circle cx="361" cy="340.34" r="5" fill="#008270" stroke="white" stroke-width="1.3"/><circle cx="577" cy="364.86" r="5" fill="#008270" stroke="white" stroke-width="1.3"/><circle cx="793" cy="386.72" r="5" fill="#008270" stroke="white" stroke-width="1.3"/><circle cx="1009" cy="423.21" r="5" fill="#008270" stroke="white" stroke-width="1.3"/><rect x="48" y="472" width="1025" height="232" rx="14" fill="white"/><text x="73" y="508" font-size="19" font-weight="bold">累计航向变化（°）</text>
+<path d="M125 540H1035" stroke="#DCE5ED" stroke-width="1"/><text x="106" y="545" font-size="15" fill="#516679" text-anchor="end">+1</text>
+<path d="M125 574H1035" stroke="#91A6BA" stroke-width="1.5"/><text x="106" y="579" font-size="15" fill="#516679" text-anchor="end">0</text>
+<path d="M125 608H1035" stroke="#DCE5ED" stroke-width="1"/><text x="106" y="613" font-size="15" fill="#516679" text-anchor="end">-1</text>
+<path d="M125 642H1035" stroke="#DCE5ED" stroke-width="1"/><text x="106" y="647" font-size="15" fill="#516679" text-anchor="end">-2</text>
+<path d="M125 676H1035" stroke="#DCE5ED" stroke-width="1"/><text x="106" y="681" font-size="15" fill="#516679" text-anchor="end">-3</text>
+<polyline points="145,574.00 361,574.16 577,598.12 793,671.16 1009,549.96" fill="none" stroke="#B9691A" stroke-width="2.2" />
+<circle cx="145" cy="574.00" r="5" fill="#B9691A" stroke="white" stroke-width="1.3"/><circle cx="361" cy="574.16" r="5" fill="#B9691A" stroke="white" stroke-width="1.3"/><circle cx="577" cy="598.12" r="5" fill="#B9691A" stroke="white" stroke-width="1.3"/><circle cx="793" cy="671.16" r="5" fill="#B9691A" stroke="white" stroke-width="1.3"/><circle cx="1009" cy="549.96" r="5" fill="#B9691A" stroke="white" stroke-width="1.3"/><polyline points="145,574.00 361,587.89 577,595.76 793,607.23 1009,615.86" fill="none" stroke="#2664AF" stroke-width="2.2" />
+<circle cx="145" cy="574.00" r="5" fill="#2664AF" stroke="white" stroke-width="1.3"/><circle cx="361" cy="587.89" r="5" fill="#2664AF" stroke="white" stroke-width="1.3"/><circle cx="577" cy="595.76" r="5" fill="#2664AF" stroke="white" stroke-width="1.3"/><circle cx="793" cy="607.23" r="5" fill="#2664AF" stroke="white" stroke-width="1.3"/><circle cx="1009" cy="615.86" r="5" fill="#2664AF" stroke="white" stroke-width="1.3"/><polyline points="145,574.00 361,586.94 577,593.84 793,611.41 1009,610.67" fill="none" stroke="#008270" stroke-width="3" />
+<circle cx="145" cy="574.00" r="5" fill="#008270" stroke="white" stroke-width="1.3"/><circle cx="361" cy="586.94" r="5" fill="#008270" stroke="white" stroke-width="1.3"/><circle cx="577" cy="593.84" r="5" fill="#008270" stroke="white" stroke-width="1.3"/><circle cx="793" cy="611.41" r="5" fill="#008270" stroke="white" stroke-width="1.3"/><circle cx="1009" cy="610.67" r="5" fill="#008270" stroke="white" stroke-width="1.3"/><text x="145" text-anchor="middle" y="736" font-size="17">起点</text>
+<text x="361" text-anchor="middle" y="736" font-size="17">第 1 次停车</text>
+<text x="577" text-anchor="middle" y="736" font-size="17">第 2 次停车</text>
+<text x="793" text-anchor="middle" y="736" font-size="17">第 3 次停车</text>
+<text x="1009" text-anchor="middle" y="736" font-size="17">第 4 次停车</text>
+<text x="48" y="785" font-size="16" fill="#4b6277">连线仅表示各停车点之间的趋势。标尺用于比较估计值，横向偏移和航向没有独立实测基准。本轮没有自动转向。</text>
+</g></svg>

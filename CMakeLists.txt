@@ -130,6 +130,9 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/08_control/reports/straight_20261226.csv
     ${CMAKE_CURRENT_SOURCE_DIR}/08_control/reports/straight_status_20261226.csv
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml)
+  add_test(NAME segment_replay COMMAND test_straight_replay --series
+    ${CMAKE_CURRENT_SOURCE_DIR}/08_control/reports/segments_20261226.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/08_control/reports/segments_20261226_status.csv)
   add_executable(test_navigation "${comm}/tests/navigation.cpp")
   target_include_directories(test_navigation PRIVATE 11_visualization)
   target_link_libraries(test_navigation PRIVATE planning)

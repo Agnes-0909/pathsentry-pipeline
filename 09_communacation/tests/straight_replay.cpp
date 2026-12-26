@@ -1,5 +1,5 @@
-// Passive replay of the first powered straight pulse, followed by a separate
-// kinematic simulation. Never starts ROS, opens a serial port or drives motors.
+// Passive playback of the first pulse or the subsequent segmented drive.
+// Never starts ROS, opens a serial port or drives motors.
 #include "ps/planning.hpp"
 #include <fstream>
 #include <iostream>
@@ -48,6 +48,86 @@ Pose mean(const Track& track, double start) {
   return {sum.x/count, sum.y/count, sum.yaw/count};
 }
 
+// Rebase each pulse independently. During the pause between pulses 1 and 2
+// localization restarted. Only join pulses when the chassis has not been moved.
+void series(const char* observations, const char* feedback) {
+  struct Feedback { double t, v, w; bool armed; };
+  struct Segment {
+    std::map<std::string, Track> poses;
+    double first = 0, last = 0, stop = 0;
+    std::vector<Feedback> status;
+  };
+  std::map<int, Segment> runs;
+  read(observations, [&](const Fields& f) {
+    auto& run = runs[std::stoi(f.at(0))];
+    const auto& src = f.at(1);
+    const double t = std::stoll(f.at(2)) * 1.e-9;
+    if (src == "speed") {
+      if (std::stod(f.at(6)) || std::stod(f.at(7))) {
+        if (!run.first) run.first = t;
+        run.last = t;
+      }
+      return;
+    }
+    if (src == "delta") {
+      check(f.at(10) == "1" && std::stoll(f.at(14)) <= 1000000, "stereo discontinuity");
+      return;
+    }
+    if (src == "fusion")
+      check(f.at(10) == "1" && f.at(11) == "1" && f.at(12) == "0", "unpaired motion");
+    auto& poses = run.poses[src];
+    if (!poses.empty()) check(t > poses.back().t && t - poses.back().t < .35, "pose gap");
+    poses.push_back({t, {std::stod(f.at(3)), std::stod(f.at(4)), std::stod(f.at(5))}});
+  });
+  read(feedback, [&](const Fields& f) {
+    auto& run = runs.at(std::stoi(f.at(0)));
+    const double t = std::stod(f.at(2));
+    if (f.at(1) == "stop_request") run.stop = t;
+    else run.status.push_back({t, std::stod(f.at(4)), std::stod(f.at(5)), f.at(6) == "1"});
+  });
+  std::map<std::string, Pose> total;
+  std::map<std::string, double> peak;
+  check(runs.size() == 4, "expected four segments");
+  for (auto& [index, run] : runs) {
+    check(run.first && run.last > run.first && run.stop > 0 && run.stop < 1.62, "bad segment");
+    for (auto name : {"visual", "wheel", "fusion"}) {
+      auto& poses = run.poses.at(name);
+      Pose base = mean(poses, run.first - 1.85);
+      Pose step = relative(base, mean(poses, run.last + .85));
+      for (auto s : poses) {
+        Pose p = compose(total[name], relative(base, s.p));
+        peak[name] = std::max(peak[name], std::abs(p.y));
+      }
+      auto end = total[name] = compose(total[name], step);
+      std::cout << index << ' ' << name << " frames=" << poses.size() << " dx=" << step.x
+                << " x=" << end.x << " y=" << end.y << " yaw_deg=" << end.yaw/rad
+                << " peak_y=" << peak[name] << '\n';
+    }
+    double prev_t = 0, prev_v = 0, extra = 0, zero = 0, start = 0;
+    bool disarmed = false;
+    int zeros = 0;
+    for (auto [t, v, w, armed] : run.status) {
+      check(t > prev_t && t - prev_t < .16, "status gap");
+      if (!start && v > 0) start = t;
+      if (t > run.stop) {
+        const double dt = t - std::max(prev_t, run.stop);
+        extra += .5 * dt * (2*v + (prev_v-v)*dt/(t-prev_t));
+      }
+      if (!armed) disarmed = true;
+      check(!disarmed || !armed, "unexpected rearm");
+      if (!disarmed || v || w) zeros = 0;
+      else if (++zeros == 1) zero = t;
+      prev_v = v;
+      prev_t = t;
+    }
+    check(start && zeros >= 12 && zero > run.stop && extra > 0, "unconfirmed motion or stop");
+    std::cout << index << " start=" << start << " zero_delay=" << zero - run.stop
+              << " raw_after_stop=" << extra << " zeros=" << zeros << '\n';
+  }
+  check(std::abs(total.at("fusion").x - .472) < .001 &&
+        std::abs(total.at("fusion").y + .0047) < .001, "incorrect SE(2) composition");
+}
+
 // Reuse the measured camera sampling intervals, with ideal actuation, known
 // pose and no obstacles. The injected offsets are not measured deviations.
 void correction(const Vehicle& car, const Track& states, double sign) {
@@ -72,6 +152,10 @@ void correction(const Vehicle& car, const Track& states, double sign) {
 }  // namespace
 
 int main(int argc, char** argv) try {
+  if (argc == 4 && std::string(argv[1]) == "--series") {
+    series(argv[2], argv[3]);
+    return 0;
+  }
   check(argc == 4, "expected odometry CSV, status CSV and vehicle calibration");
   std::map<std::string, Track> tracks;
   Wheels wheels;

@@ -10,7 +10,7 @@ using namespace ps;
 void require(bool b, const char* why) {
   if (!b) throw std::runtime_error(why);
 }
-void stereo(const Stereo& s) {
+void stereo(const Stereo& s, const Vehicle& car) {
   require(std::abs(s.baseline - 0.079969) < 0.0001, "baseline units");
   // Generate a known SE(2) step with camera lever arm and 20% outliers.
   cv::Matx33d rot;
@@ -38,7 +38,9 @@ void stereo(const Stereo& s) {
   left.colRange(24, 640).copyTo(right.colRange(0, 616));
   Depth depth(s);
   auto d = depth.compute(left, right);
-  require(std::abs(cv::mean(d(cv::Rect(120, 70, 100, 100)))[0] - 24.) < .1, "disparity scale");
+  auto patch = d(cv::Rect(120, 70, 100, 100));
+  require(cv::countNonZero(patch > 0) > 9000 &&
+          std::abs(cv::mean(patch, patch > 0)[0] - 24.) < .1, "disparity scale or coverage");
   const auto point = s.point(319.5, 271.5, 24);
   require(std::abs(cv::norm(cv::Vec3d(point.x, point.y, point.z) - s.origin) -
                    s.baseline * s.focal / 24) < 1e-5,
@@ -50,6 +52,26 @@ void stereo(const Stereo& s) {
   require(!depth.project(d, {{3, -80, -80, -60, -60}}).observed, "box without depth");
   d.setTo(-2);
   require(!depth.project(d, {}).observed, "blind camera");
+  // A repeated patch beside a floor marking can create a plausible near
+  // surface in one direction, while the right image still sees the background.
+  cv::Mat repeated = left.clone();
+  const cv::Rect background(348, 298, 64, 60), foreground(444, 298, 64, 60);
+  const cv::Rect core(228, 156, 20, 16);
+  left(background).copyTo(repeated(foreground));
+  auto single = depth.compute(repeated, right);
+  require(cv::countNonZero(single(core) > 90) < core.area() / 10,
+          "one-way floor match hallucinated a near obstacle");
+  // The same large disparity is valid if that surface is present in both views.
+  repeated(foreground).copyTo(right(cv::Rect(324, 298, 64, 60)));
+  rng.fill(repeated(background), cv::RNG::UNIFORM, 0, 255);
+  auto paired = depth.compute(repeated, right);
+  require(cv::countNonZero(cv::abs(paired(core) - 120) < 2) > core.area() * .9,
+          "lost valid near surface");
+  auto near_scene = depth.project(paired, {});
+  Route nearby;
+  for (auto p : near_scene.obstacles) nearby.push_back({p.x, p.y, 0});
+  require(near_scene.observed && Planner(car).plan({}, nearby).empty(),
+          "near obstacle did not block path");
   // A close surface with a deliberately imperfect vertical registration.
   // The scanline seed must not hide vertical residuals during 2D refinement.
   cv::Mat near = cv::Mat::zeros(left.size(), left.type());
@@ -154,7 +176,7 @@ int main(int argc, char** argv) try {
   require(argc == 3, "expected vehicle and stereo YAML");
   Vehicle v(argv[1]);
   geometry(v, argv[2]);
-  stereo(Stereo(argv[2], v));
+  stereo(Stereo(argv[2], v), v);
   odometry();
   simulation(v, {}, {}, "straight");
   simulation(v, {0, .12, .05}, {}, "offset");
