@@ -1,0 +1,30 @@
+ 1/28 Test  #1: return_replay ....................   Passed    0.01 sec
+ 2/28 Test  #2: arc_depth_replay .................   Passed    0.01 sec
+ 3/28 Test  #3: distance_task ....................   Passed    1.12 sec
+ 4/28 Test  #4: steering_course ..................   Passed   29.10 sec
+ 5/28 Test  #5: completed_arcs ...................   Passed   29.57 sec
+ 6/28 Test  #6: line_trial .......................   Passed    0.21 sec
+ 7/28 Test  #7: serial_guard .....................   Passed    0.01 sec
+ 8/28 Test  #8: c10b_transaction .................   Passed    0.21 sec
+ 9/28 Test  #9: guard_trial_pty ..................   Passed   43.15 sec
+10/28 Test #10: wheel_replay .....................   Passed    0.04 sec
+11/28 Test #11: straight_replay ..................   Passed    0.03 sec
+12/28 Test #12: segment_replay ...................   Passed    0.03 sec
+13/28 Test #13: push_replay ......................   Passed    0.02 sec
+14/28 Test #14: preview_replay ...................   Passed    0.10 sec
+15/28 Test #15: straight_window ..................   Passed    0.53 sec
+16/28 Test #16: short_correction .................   Passed    0.06 sec
+17/28 Test #17: navigation .......................   Passed    0.64 sec
+18/28 Test #18: stationary_replay ................   Passed    0.15 sec
+19/28 Test #19: protocol .........................   Passed    0.01 sec
+20/28 Test #20: controller .......................   Passed    0.57 sec
+21/28 Test #21: workers ..........................   Passed    0.03 sec
+22/28 Test #22: ros_stereo .......................   Passed    3.65 sec
+23/28 Test #23: ros_preview ......................   Passed    1.64 sec
+24/28 Test #24: ros_arc_preview ..................   Passed    0.75 sec
+25/28 Test #25: ros_return60 .....................   Passed    0.81 sec
+26/28 Test #26: ros_wheel_conflict ...............   Passed    2.13 sec
+27/28 Test #27: ros_mock .........................   Passed    1.59 sec
+28/28 Test #28: ros_serial .......................   Passed    2.24 sec
+100% tests passed, 0 tests failed out of 28
+Total Test time (real) = 118.50 sec

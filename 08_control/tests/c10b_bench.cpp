@@ -103,6 +103,17 @@ int run(bool sim, const std::string& profile) {
   ReturnWindow line;
   DistanceGuard guard;
   if(distance) guard.subscribe(*node,ns);
+  int64_t unknown_depth=0;
+  uint64_t unknown_frame=0;
+  auto distance_fault = [&](int64_t now) {
+    std::cerr << "distance_fault now_ns=" << now
+              << " reason=" << (unknown_depth ? "unknown_depth" : guard.reason ? guard.reason : "see_failure")
+              << " invalid_depth_frame=" << unknown_frame << " invalid_depth_ns=" << unknown_depth
+              << " route_reason=" << (guard.reason ? guard.reason : "none")
+              << " rejected_ns=" << guard.rejected_stamp << " valid_ns=" << guard.valid.last
+              << " paired_ns=" << line.paired.last << " depth_ns=" << depth_window.last
+              << " pending=" << guard.pending.size() << '\n';
+  };
   double x0 = 0, y0 = 0, yaw0 = 0;
   if (monitor_arc) {
     // A clear planner preview might propose a different path. Veto the
@@ -119,7 +130,11 @@ int run(bool sim, const std::string& profile) {
             if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
                 (p.x >= (distance ? -.16 : -.08) && p.x <= (distance ? .39 : .72) &&
                  std::abs(p.y) <= (distance ? .23 : .43))) veto = true;
-          if(distance && clouds%3==0) {
+          if(distance && !m.observed && !unknown_depth) {
+            unknown_depth=stamp;
+            unknown_frame=m.source_frame;
+          }
+          if(distance && (clouds%3==0 || !m.observed)) {
             std::cout<<"scan "<<stamp<<' '<<m.source_frame<<' '<<m.observed;
             for(const auto& q:m.points)std::cout<<' '<<q.x<<' '<<q.y;
             std::cout<<'\n';
@@ -265,6 +280,8 @@ int run(bool sim, const std::string& profile) {
                 << " origin=" << line.current.x << ',' << line.current.y << ',' << line.current.yaw
                 << '\n';
   }
+  if(distance && (veto || !guard.ready(node->now().nanoseconds())))
+    distance_fault(node->now().nanoseconds());
   check_preview();
   if (passive) {
     std::cout << "PASS OFF frames=" << first << ".." << s.frame << " rejected=" << s.rejected << '\n';
@@ -404,9 +421,15 @@ int run(bool sim, const std::string& profile) {
     throw std::runtime_error("stop unconfirmed");
   } catch (...) {
     const auto aborted = Clock::now();
+    const auto abort_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
     try { pub->publish(Twist{}); } catch (...) {}
     bool acknowledged = false;
     try { request_stop(); acknowledged = true; } catch (...) {}
+    if (distance) {
+      std::cerr << "abort_request_ns " << abort_ns << '\n';
+      distance_fault(abort_ns);
+    }
     if (monitor_arc) {
       const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
           Clock::now() - aborted).count();

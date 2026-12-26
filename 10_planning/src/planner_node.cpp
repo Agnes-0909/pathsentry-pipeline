@@ -59,8 +59,12 @@ class Preview : public rclcpp::Node {
     Status s;
     s.data = reason;
     status_pub->publish(s);
+    const bool interrupted = distance && moving && u.v == 0 && !distance->finished();
     moving = u.v > 0;
     last = Clock::now();
+    if(interrupted)
+      RCLCPP_WARN(get_logger(), "distance_hold stamp_ns=%lld reason=%s",
+                  static_cast<long long>(rclcpp::Time(header.stamp).nanoseconds()), reason);
   }
   void plan(const Location& state, const Obstacles& cloud) {
     auto h = state.header;

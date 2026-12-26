@@ -1,0 +1,5 @@
+points=223 cells=50 path=128
+gain=0.88/1.56 goal=1 t=41.5 x=2.98242 y=-0.00242525 yaw_deg=-0.0248047 peak_y=0.297925 max_yaw=0.439885 observed_gap=0.236656
+gain=0.8/1.43 goal=1 t=41.55 x=2.98472 y=-0.0034349 yaw_deg=0.135213 peak_y=0.299652 max_yaw=0.443856 observed_gap=0.238387
+gain=0.98/1.65 goal=1 t=41.5 x=2.98353 y=-0.001457 yaw_deg=-0.163989 peak_y=0.296936 max_yaw=0.43501 observed_gap=0.235661
+gain=1/1 goal=1 t=41.55 x=2.98229 y=-0.00131188 yaw_deg=-0.182341 peak_y=0.30841 max_yaw=0.434228 observed_gap=0.246887

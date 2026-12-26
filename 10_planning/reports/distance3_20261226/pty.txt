@@ -1,0 +1,38 @@
+PTY distance off=1 case=0 motion_frames=0 passed=1
+distance_fault now_ns=1798286714431278501 reason=empty_path invalid_depth_frame=0 invalid_depth_ns=0 route_reason=empty_path rejected_ns=1798286713854245310 valid_ns=0 paired_ns=1798286714277396321 depth_ns=1798286714277396321 pending=8
+PTY distance off=0 case=12 motion_frames=0 passed=1
+distance_fault now_ns=1798286717561728910 reason=empty_path invalid_depth_frame=0 invalid_depth_ns=0 route_reason=empty_path rejected_ns=1798286716962238217 valid_ns=0 paired_ns=1798286717445999122 depth_ns=1798286717445999122 pending=9
+PTY distance off=0 case=13 motion_frames=0 passed=1
+distance goal=3.20 pose=0.000,0.000,0.000 seen=10 occupied=10 path=140 peak_y=0.450
+distance goal=3.20 pose=0.000,0.000,0.000 seen=10 occupied=10 path=140 peak_y=0.450
+distance_fault now_ns=1798286720710052122 reason=wrong_goal invalid_depth_frame=0 invalid_depth_ns=0 route_reason=wrong_goal rejected_ns=1798286720140955000 valid_ns=0 paired_ns=1798286720564591177 depth_ns=1798286720564591177 pending=8
+PTY distance off=0 case=16 motion_frames=0 passed=1
+distance_fault now_ns=1798286723853965091 reason=empty_path invalid_depth_frame=0 invalid_depth_ns=0 route_reason=empty_path rejected_ns=1798286723253533565 valid_ns=0 paired_ns=1798286723737543679 depth_ns=1798286723737543679 pending=9
+PTY distance off=0 case=6 motion_frames=0 passed=1
+distance_fault now_ns=1798286727010981328 reason=see_failure invalid_depth_frame=0 invalid_depth_ns=0 route_reason=none rejected_ns=0 valid_ns=0 paired_ns=0 depth_ns=1798286726889245300 pending=0
+PTY distance off=0 case=14 motion_frames=0 passed=1
+distance_fault now_ns=1798286730161901160 reason=empty_path invalid_depth_frame=0 invalid_depth_ns=0 route_reason=empty_path rejected_ns=1798286729615055541 valid_ns=0 paired_ns=1798286730038664884 depth_ns=1798286730038664884 pending=9
+PTY distance off=0 case=8 motion_frames=0 passed=1
+distance_fault now_ns=1798286733324192138 reason=empty_path invalid_depth_frame=0 invalid_depth_ns=0 route_reason=empty_path rejected_ns=1798286732727900980 valid_ns=0 paired_ns=1798286733211475344 depth_ns=1798286733211475344 pending=9
+PTY distance off=0 case=5 motion_frames=0 passed=1
+distance_fault now_ns=1798286736431007629 reason=pair_backlog invalid_depth_frame=0 invalid_depth_ns=0 route_reason=pair_backlog rejected_ns=1798286736084148469 valid_ns=1798286735721341269 paired_ns=1798286735721341269 depth_ns=1798286735721341269 pending=9
+PTY distance off=0 case=11 motion_frames=0 passed=1
+abort_request_ns 1798286741512682005
+distance_fault now_ns=1798286741512682005 reason=see_failure invalid_depth_frame=0 invalid_depth_ns=0 route_reason=none rejected_ns=0 valid_ns=1798286741359431199 paired_ns=1798286741359431199 depth_ns=1798286741359431199 pending=0
+abort stop_ack=1 elapsed_ms=4 depth_peak_ms=155.802
+PTY distance off=0 case=4 motion_frames=27 passed=1
+distance_hold stamp_ns=1798286746234545019 reason=blocked
+abort_request_ns 1798286746336473581
+distance_fault now_ns=1798286746336473581 reason=empty_path invalid_depth_frame=0 invalid_depth_ns=0 route_reason=empty_path rejected_ns=1798286746234545019 valid_ns=1798286746174234666 paired_ns=1798286746234545019 depth_ns=1798286746234545019 pending=1
+abort stop_ack=1 elapsed_ms=4 depth_peak_ms=154.527
+PTY distance off=0 case=17 motion_frames=22 passed=1
+distance_hold stamp_ns=1798286751056591680 reason=depth_unknown
+abort_request_ns 1798286751152579253
+distance_fault now_ns=1798286751152579253 reason=unknown_depth invalid_depth_frame=66 invalid_depth_ns=1798286751056591680 route_reason=empty_path rejected_ns=1798286751056591680 valid_ns=1798286750996034620 paired_ns=1798286751056591680 depth_ns=1798286751056591680 pending=1
+abort stop_ack=1 elapsed_ms=10 depth_peak_ms=154.673
+PTY distance off=0 case=18 motion_frames=22 passed=1
+terminal x=2.97399 y=-0.00592727 yaw=-0.0276 route_frames=694 peak_ms=157.661
+distance request_s=40.9723 raw_m_at_stop=3.27393 cause=goal
+PASS distance disarm_ms=25.5428 stable_zero_start_ms=74.988 zero_samples=28 rejected=0
+distance_pose 2.97399 -0.00592727 -0.0276 peak=0.462955
+PTY distance off=0 case=0 motion_frames=799 passed=1

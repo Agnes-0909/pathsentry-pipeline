@@ -31,7 +31,7 @@ struct Child {
 };
 enum class Case { normal, stationary, slow, stall, lost_preview, blocked, unpaired, stale,
                   near, wrong_turn, delayed, depth_gap, mock, invalid, mismatch, diverged,
-                  wrong_goal, late_wall };
+                  wrong_goal, late_wall, depth_unknown };
 struct Sample { double x = 0, y = 0, yaw = 0; };
 
 // Only in the PTY domain. The separate child owns all ROS threads.
@@ -84,6 +84,7 @@ int preview_source(Case scenario, int telemetry, bool distance) {
     state.hardware_timestamp = state.source_frame * 60000000;
     if (scenario == Case::mismatch) ++cloud.source_frame;
     if (distance) {
+      cloud.observed = !(scenario == Case::depth_unknown && p.x > .08);
       cloud.points.clear();
       auto see = [&](double x, double y) {
         const double dx=x-p.x, dy=y-p.y;
@@ -127,9 +128,10 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
     const auto path=std::filesystem::read_symlink("/proc/self/exe").parent_path()/"planner_node";
     planner.pid=fork();
     if (!planner.pid) {
+      // The wrong endpoint must have a nonempty detour or only the empty-path veto runs.
       execl(path.c_str(),"planner_node","--ros-args","-r","__ns:=/pathsentry/distance",
             "-p","distance_trial:=true","-p",scenario==Case::wrong_goal ?
-               "target_distance_m:=2.8":"target_distance_m:=3.0",nullptr);
+               "target_distance_m:=3.2":"target_distance_m:=3.0",nullptr);
       _exit(127);
     }
     if (planner.pid<0) return false;
@@ -237,7 +239,7 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
       if (WIFEXITED(status) && last == zero) {
         if (inhibit)
           passed = WEXITSTATUS(status) == 2 && !moves;
-        else if (scenario==Case::late_wall)
+        else if (scenario==Case::late_wall || scenario==Case::depth_unknown)
           passed=WEXITSTATUS(status)==2 && moves>0 && pose.x>=.08 && pose.x<.13;
         else if (scenario == Case::stationary || scenario == Case::wrong_turn ||
                  scenario == Case::diverged)
@@ -289,7 +291,7 @@ int main(int argc, char** argv) {
   if (argc == 2 && std::string(argv[1]) == "--distance") {
     if (!exercise("distance",true)) return 1;
     for(auto c:{Case::mock,Case::invalid,Case::wrong_goal,Case::unpaired,Case::mismatch,
-                Case::near,Case::blocked,Case::depth_gap,Case::lost_preview,Case::late_wall,
+                Case::near,Case::blocked,Case::depth_gap,Case::lost_preview,Case::late_wall,Case::depth_unknown,
                 Case::normal}) if(!exercise("distance",false,c)) return 1;
     return 0;
   }

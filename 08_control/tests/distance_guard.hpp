@@ -21,6 +21,16 @@ struct DistanceGuard {
   rclcpp::Subscription<Request>::SharedPtr turns;
   ArcDepthWindow valid;
   bool fault=false;
+  // Retain the first cause, even if more callbacks run during disarm.
+  const char* reason=nullptr;
+  int64_t rejected_stamp=0;
+  void reject(const char* why, int64_t stamp) {
+    if(!fault) {
+      reason=why;
+      rejected_stamp=stamp;
+      fault=true;
+    }
+  }
   int count=0;
   double demand=0;
   static bool at_goal(Pose p) {
@@ -32,11 +42,13 @@ struct DistanceGuard {
   }
   void update(int64_t stamp,int64_t now) {
     auto& b=pending.at(stamp);
-    if(stamp<=valid.last || now<stamp || now-stamp>=ArcDepthWindow::max_age || pending.size()>5)
-      fault=true;
+    if(stamp<=valid.last) reject("out_of_order",stamp);
+    else if(now<stamp || now-stamp>=ArcDepthWindow::max_age) reject("stale_packet",stamp);
+    else if(pending.size()>5) reject("pair_backlog",stamp);
     if(fault || !b.path || !b.command || !b.matched)return;
     if(!(std::hypot(b.pose.x-b.first.x,b.pose.y-b.first.y)<.07 &&
-         std::abs(b.pose.yaw-b.first.yaw)<.22 && valid.observe(stamp,now)))fault=true;
+         std::abs(b.pose.yaw-b.first.yaw)<.22))reject("path_origin",stamp);
+    else if(!valid.observe(stamp,now))reject("frame_gap",stamp);
     if(fault)return;
     demand=b.w;
     ++count;
@@ -54,12 +66,12 @@ struct DistanceGuard {
       const auto stamp=rclcpp::Time(m.header.stamp).nanoseconds();
       auto& b=pending[stamp];
       if(m.header.frame_id!="odom" || m.poses.empty() || m.poses.size()>400 || b.path) {
-        fault=true;
+        reject(m.poses.empty()?"empty_path":"path_header",stamp);
         return;
       }
       const auto& end=m.poses.back().pose;
       if(!(std::abs(end.position.x-target)<1.e-6 && std::abs(end.position.y)<1.e-6 &&
-           std::abs(end.orientation.z)<1.e-6 && std::abs(end.orientation.w-1.)<1.e-6))fault=true;
+           std::abs(end.orientation.z)<1.e-6 && std::abs(end.orientation.w-1.)<1.e-6))reject("wrong_goal",stamp);
       Pose previous{};
       for(size_t i=0;i<m.poses.size();i++) {
         const auto& q=m.poses[i];
@@ -68,7 +80,7 @@ struct DistanceGuard {
         if(q.header!=m.header || !(r.x==0 && r.y==0 && std::abs(std::hypot(r.z,r.w)-1.)<.001 &&
            p.x>=-.035 && p.x<=target+.001 && std::abs(p.y)<=.72 && std::abs(p.yaw)<=.9 &&
            (!i || (p.x>=previous.x-1.e-5 && std::hypot(p.x-previous.x,p.y-previous.y)<.16))))
-          fault=true;
+          reject("invalid_waypoint",stamp);
         if(!i)b.first=p;
         previous=p;
       }
@@ -81,7 +93,7 @@ struct DistanceGuard {
       const auto& u=m.twist;
       if(m.header.frame_id!="base_link" || b.command ||
          !(u.linear.x==.08 && u.linear.y==0 && u.linear.z==0 &&
-           u.angular.x==0 && u.angular.y==0 && std::abs(u.angular.z)<=.15))fault=true;
+           u.angular.x==0 && u.angular.y==0 && std::abs(u.angular.z)<=.15))reject("preview_command",stamp);
       b.command=true;
       b.w=u.angular.z;
       update(stamp,node.now().nanoseconds());

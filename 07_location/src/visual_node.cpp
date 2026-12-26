@@ -27,6 +27,7 @@ class Vision : public rclcpp::Node {
   std::deque<Perception::ConstSharedPtr> perception_queue;
   uint64_t previous_frame = 0, last_ns = 0;
   int count = 0;
+  bool was_observed = false;
   rclcpp::Publisher<Visual>::SharedPtr motion;
   rclcpp::Publisher<Obstacles>::SharedPtr obstacles;
   rclcpp::Subscription<StereoPair>::SharedPtr pairs;
@@ -59,6 +60,13 @@ class Vision : public rclcpp::Node {
                              int(out.observed), scene.supported, scene.centre,
                              scene.unranged, scene.obstacles.size());
         obstacles->publish(out);
+        if (was_observed && !out.observed)
+          RCLCPP_WARN(get_logger(),
+                      "depth_lost frame=%llu stamp_ns=%lld supported=%d centre=%d unranged=%d cells=%zu",
+                      static_cast<unsigned long long>(out.source_frame),
+                      static_cast<long long>(rclcpp::Time(out.header.stamp).nanoseconds()),
+                      scene.supported, scene.centre, scene.unranged, scene.obstacles.size());
+        was_observed = out.observed;
         depths.erase(i);
         perception_queue.erase(j);
         return;
