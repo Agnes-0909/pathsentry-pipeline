@@ -7,7 +7,7 @@
 #include <std_msgs/msg/string.hpp>
 
 #include "ps/line_trial.hpp"
-#include "ps/distance_task.hpp"
+#include "ps/distance_snapshot.hpp"
 #include "ps/ros_util.hpp"
 
 namespace ps {
@@ -26,6 +26,7 @@ class Preview : public rclcpp::Node {
   std::deque<Obstacles::ConstSharedPtr> clouds;
   int64_t processed = 0;
   bool moving = false;
+  bool blocked_logged = false;
   using Clock = std::chrono::steady_clock;
   Clock::time_point last;
   rclcpp::Subscription<Location>::SharedPtr poses;
@@ -83,7 +84,11 @@ class Preview : public rclcpp::Node {
       world.push_back(compose(p, {q.x, q.y, 0}));
     }
     if (distance) {
-      auto route = distance->plan(p,world);
+      // Leave time for publishing and the next observation at 15 Hz.
+      const auto budget=std::chrono::duration<double>(std::min(.050,.25-age));
+      const auto until=Clock::now()+std::chrono::duration_cast<Clock::duration>(budget);
+      auto route = distance->plan(p,world,until);
+      if (distance->timedOut()) return output(h,"planning_timeout");
       if ((now()-rclcpp::Time(h.stamp)).seconds() >= .25) return output(h,"stale");
       if (distance->finished()) return output(h,"goal_reached");
       double peak=0.;
@@ -91,7 +96,16 @@ class Preview : public rclcpp::Node {
       RCLCPP_INFO_THROTTLE(get_logger(),*get_clock(),2000,
           "distance goal=%.2f pose=%.3f,%.3f,%.3f seen=%zu occupied=%zu path=%zu peak_y=%.3f",
           distance->goal,p.x,p.y,p.yaw,world.size(),distance->occupied(),route.size(),peak);
-      return output(h,route.empty() ? "blocked" : "preview",p,route);
+      output(h,route.empty() ? "blocked" : "preview",p,route);
+      // Publish the stop before formatting diagnostics. Log initial blocks
+      // as well as loss of a previously valid route, once per episode.
+      if (route.empty() && !blocked_logged) {
+        const auto record=distance_snapshot(*distance,p,rclcpp::Time(h.stamp).nanoseconds(),
+                                            state.source_frame);
+        RCLCPP_WARN(get_logger(),"%s",record.c_str());
+      }
+      blocked_logged=route.empty();
+      return;
     }
     auto route = trial ? trial->plan(p, world) : planner.plan(p, world);
     if (trial && trial->finished()) return output(h, "goal_reached");

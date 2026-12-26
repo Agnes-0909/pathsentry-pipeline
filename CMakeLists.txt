@@ -108,6 +108,13 @@ if(BUILD_TESTING)
   target_link_libraries(test_distance_task PRIVATE planning)
   add_test(NAME distance_task COMMAND test_distance_task
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/return60.yaml)
+  add_executable(replay_distance 10_planning/tools/replay_distance.cpp)
+  target_link_libraries(replay_distance PRIVATE planning)
+  add_executable(test_distance_replan "${comm}/tests/distance_replan.cpp")
+  target_link_libraries(test_distance_replan PRIVATE planning)
+  add_test(NAME distance_replan COMMAND test_distance_replan
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/return60.yaml
+    ${CMAKE_CURRENT_SOURCE_DIR}/10_planning/reports/distance3_20261226b)
   add_executable(test_line_trial "${comm}/tests/line_trial.cpp")
   add_executable(steering_course "${comm}/tests/steering_course.cpp")
   target_link_libraries(steering_course PRIVATE planning)

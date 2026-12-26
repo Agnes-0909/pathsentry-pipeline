@@ -1,0 +1,106 @@
+[X5 build]
+Sat Dec 26 21:09:25 CST 2026
+100% tests passed, 0 tests failed out of 29
+Total Test time (real) = 118.42 sec
+    Build ID: 280eab868f5695400fd9000570d59194760134e8
+[3m left, sampled history]
+stored_scans=88 holds=0 last_ns=1798285690718222843 cells=323 remaining_samples=81
+[3m right, neighbouring cells, 91b318b]
+stored=20 cells=98 frame=11048 kept_path=127
+new_search_same_data=129
+hypothetical_blocked 1.05 -0.9
+hypothetical_blocked 1.3 -0.25
+hypothetical_blocked 1.35 -0.25
+adjacent_cells=116 blocked=3
+[3m right, neighbouring cells, updated]
+stored=20 cells=98 frame=11048 kept_path=130
+new_search_same_data=129
+adjacent_cells=116 blocked=0
+[distance_task, 91b318b]
+n=0 x=2.98959 y=0 yaw_deg=0 peak=0 max_yaw=0 gap=9 compute_ms=0.020667
+n=1 x=2.98856 y=0.00848093 yaw_deg=-0.473046 peak=0.399527 max_yaw=0.491389 gap=0.229796 compute_ms=28.0185
+n=2 x=2.98838 y=-0.00534907 yaw_deg=-0.920405 peak=0.462086 max_yaw=0.720919 gap=0.253659 compute_ms=19.2659
+n=2 x=2.98938 y=-0.00862344 yaw_deg=-0.429305 peak=0.449751 max_yaw=0.678167 gap=0.231938 compute_ms=23.0155
+n=3 x=2.98941 y=0.000983959 yaw_deg=1.1962 peak=0.353625 max_yaw=0.559426 gap=0.236367 compute_ms=23.6575
+n=2 x=2.98843 y=-0.00430105 yaw_deg=-0.156371 peak=0.346794 max_yaw=0.450813 gap=0.225664 compute_ms=26.1477
+n=2 x=4.78804 y=-0.00794593 yaw_deg=-0.179922 peak=0.496521 max_yaw=0.688129 gap=0.228948 compute_ms=96.2778
+PASS distance-only static scenes
+[distance_task, updated]
+n=0 x=2.98959 y=0 yaw_deg=0 peak=0 max_yaw=0 gap=9 compute_ms=0.038375
+n=1 x=2.98856 y=0.00871724 yaw_deg=-0.47371 peak=0.399442 max_yaw=0.485543 gap=0.227967 compute_ms=0.334083
+n=2 x=2.98936 y=-0.00525504 yaw_deg=-0.822636 peak=0.461406 max_yaw=0.712138 gap=0.254421 compute_ms=0.398833
+n=2 x=2.98843 y=-0.00876472 yaw_deg=-0.48966 peak=0.449851 max_yaw=0.68484 gap=0.232534 compute_ms=0.383124
+n=3 x=2.98731 y=0.000911407 yaw_deg=1.07376 peak=0.353819 max_yaw=0.537256 gap=0.234654 compute_ms=0.470333
+n=2 x=2.98849 y=-0.00426534 yaw_deg=-0.15173 peak=0.346804 max_yaw=0.449237 gap=0.226137 compute_ms=0.383499
+n=2 x=4.79026 y=-0.00775775 yaw_deg=-0.107237 peak=0.593384 max_yaw=0.679206 gap=0.246903 compute_ms=1.78275
+PASS distance-only static scenes
+[alternating sides, 91b318b]
+goal=4.8 offset=0.1 samples=201 ms=175.66 y=0.246496,-0.24986
+goal=4.8 offset=0.15 samples=201 ms=178.298 y=0.197206,-0.199888
+goal=4.8 offset=0.2 samples=197 ms=180.114 y=0.14791,-0.149916
+goal=5.5 offset=0.1 samples=227 ms=352.362 y=0.246495,-0.243757
+goal=5.5 offset=0.15 samples=227 ms=352.222 y=0.197205,-0.195026
+goal=5.5 offset=0.2 samples=227 ms=346.115 y=0.14791,-0.146281
+[distance_replan, updated]
+switch goal=4.8 offset=0.1 ms=1.31429
+    simulated stop 4.78373 0.000457036 0.477682 deg min_gap_m=0.19373
+switch goal=4.8 offset=0.15 ms=1.35566
+    simulated stop 4.78294 0.000305864 0.331169 deg min_gap_m=0.16089
+switch goal=4.8 offset=0.2 ms=1.68375
+    simulated stop 4.78174 0.00022718 0.255017 deg min_gap_m=0.159891
+switch goal=5.5 offset=0.1 ms=2.18241
+    simulated stop 5.48319 0.000453641 0.48177 deg min_gap_m=0.160839
+switch goal=5.5 offset=0.15 ms=2.62649
+    simulated stop 5.48128 0.000297656 0.339629 deg min_gap_m=0.160033
+switch goal=5.5 offset=0.2 ms=3.1287
+    simulated stop 5.4818 0.000228353 0.254429 deg min_gap_m=0.163954
+cell 21,-18 nodes=130 ms=0.597457 plan_gap_m=0.157825
+    simulated stop 2.98191 0.000972976 1.0692 deg min_gap_m=0.152677
+cell 26,-5 nodes=130 ms=0.807706 plan_gap_m=0.15686
+    simulated stop 2.98462 0.000918444 0.919053 deg min_gap_m=0.152426
+cell 27,-5 nodes=132 ms=0.780248 plan_gap_m=0.155822
+    simulated stop 2.98232 0.000897666 0.965756 deg min_gap_m=0.151539
+cell 21,18 nodes=130 ms=0.599707 plan_gap_m=0.157825
+    simulated stop 2.98327 -0.00731109 -0.176619 deg min_gap_m=0.158335
+cell 26,5 nodes=130 ms=0.850165 plan_gap_m=0.15686
+    simulated stop 2.98299 -0.00666597 -0.0915144 deg min_gap_m=0.152243
+cell 27,5 nodes=132 ms=0.822165 plan_gap_m=0.155822
+    simulated stop 2.9846 -0.00675687 -0.0611456 deg min_gap_m=0.152158
+PASS replanning on field samples and mirror
+[sealed wall with side returns, map=3, 91b318b]
+d=3 map=3 size 0 ms 70.9957 size 0 ms 70.9065
+d=5.5 map=3 size 0 ms 2920.14 size 0 ms 2919.48
+[sealed wall with side returns, map=3, updated]
+d=3 map=3 size 0 timeout=0 ms 0.08575 size 0 timeout=0 ms 0.043875
+d=5.5 map=3 size 0 timeout=0 ms 0.111125 size 0 timeout=0 ms 0.0765
+[clock budget, partial barrier, updated]
+d=5.5 map=2 size 0 timeout=1 ms 50.0953 size 0 timeout=1 ms 50.0391
+[PTY --distance, updated]
+PTY distance off=1 case=0 motion_frames=0 passed=1
+PTY distance off=0 case=12 motion_frames=0 passed=1
+PTY distance off=0 case=13 motion_frames=0 passed=1
+PTY distance off=0 case=16 motion_frames=0 passed=1
+PTY distance off=0 case=6 motion_frames=0 passed=1
+PTY distance off=0 case=14 motion_frames=0 passed=1
+PTY distance off=0 case=8 motion_frames=0 passed=1
+PTY distance off=0 case=5 motion_frames=0 passed=1
+PTY distance off=0 case=11 motion_frames=0 passed=1
+PTY distance off=0 case=4 motion_frames=27 passed=1
+PTY distance off=0 case=17 motion_frames=21 passed=1
+PTY distance off=0 case=18 motion_frames=22 passed=1
+PTY distance off=0 case=19 motion_frames=21 passed=1
+PTY distance off=0 case=20 motion_frames=0 passed=1
+terminal x=2.97494 y=-0.00600454 yaw=-0.0269 route_frames=703 peak_ms=155.222
+PASS distance disarm_ms=19.1466 stable_zero_start_ms=69.1088 zero_samples=28 rejected=0
+distance_pose 2.97494 -0.00600454 -0.0269 peak=0.462319
+PTY distance off=0 case=0 motion_frames=798 passed=1
+[PTY snapshot records]
+distance_block_v1 1798290455630576178 2 3 0 0 0 11 7 800000 25 3e00000 33 3e00000
+distance_block_v1 1798290458752774943 2 3 0 0 0 28 25 aaaabeaaaa8 33 3e00000
+distance_block_v1 1798290474105529113 68 3 0.083923427051648486 0.003057163384830198 0.076800000000000007 26 25 aaaabeaaa80 33 3e00000
+distance_block_v1 1798290485526893279 95 3 0.08392349902887189 0.0030549647132498028 0.076800000000000007 26 25 aaaabeaaa80 33 3e00000
+[replay_distance]
+frame=2 stamp_ns=1798290455630576178 cells=11 path=0 status=blocked
+frame=2 stamp_ns=1798290458752774943 cells=28 path=0 status=blocked
+frame=68 stamp_ns=1798290474105529113 cells=26 path=0 status=blocked
+frame=95 stamp_ns=1798290485526893279 cells=26 path=0 status=blocked
