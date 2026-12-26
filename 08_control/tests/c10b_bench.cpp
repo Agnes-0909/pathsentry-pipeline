@@ -1,0 +1,205 @@
+// Attended, wheels-off-ground test only. No autonomous input or serial access.
+#include <geometry_msgs/msg/twist.hpp>
+#include <rapidjson/document.h>
+#include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/string.hpp>
+#include <std_srvs/srv/set_bool.hpp>
+#include <std_srvs/srv/trigger.hpp>
+
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+#include <thread>
+
+namespace {
+using namespace std::chrono_literals;
+using Clock = std::chrono::steady_clock;
+using Arm = std_srvs::srv::SetBool;
+using Stop = std_srvs::srv::Trigger;
+using Twist = geometry_msgs::msg::Twist;
+using Status = std_msgs::msg::String;
+
+void require(bool ok, const char* why) {
+  if (!ok) throw std::runtime_error(why);
+}
+double seconds() { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); }
+std::string env(const char* name) { auto p = std::getenv(name); return p ? p : ""; }
+
+struct State {
+  double stamp, age, v, w, lateral, target, turn;
+  int64_t frame, generation, rejected;
+  bool armed, ready, stopped, enabled;
+  std::string owner, reason;
+  bool zero() const { return v == 0 && w == 0 && lateral == 0; }
+};
+
+State read_state(const std::string& text, bool sim) {
+  rapidjson::Document d;
+  d.Parse(text.c_str(), text.size());
+  require(d.IsObject(), "malformed state");
+  auto bit = [&](const char* k) {
+    require(d.HasMember(k) && d[k].IsBool(), k);
+    return d[k].GetBool();
+  };
+  auto number = [&](const char* k) {
+    require(d.HasMember(k) && d[k].IsNumber() && std::isfinite(d[k].GetDouble()), k);
+    return d[k].GetDouble();
+  };
+  auto integer = [&](const char* k) {
+    require(d.HasMember(k) && d[k].IsInt64(), k);
+    return d[k].GetInt64();
+  };
+  auto str = [&](const char* k) {
+    require(d.HasMember(k) && d[k].IsString(), k);
+    return std::string(d[k].GetString());
+  };
+  require(bit("connected"), "disconnected");
+  auto port = str("port");
+  require(sim ? port.rfind("/dev/pts/", 0) == 0 : port == "/dev/ttyACM0", "unexpected port");
+  return {number("stamp"), number("age_ms"), number("linear"), number("angular"),
+          number("lateral"), number("target_linear"), number("target_angular"),
+          integer("frames"), integer("generation"), integer("rejected"), bit("armed"),
+          bit("ready"), bit("stopped"), bit("enabled"), str("owner"), str("reason")};
+}
+
+int run(bool sim, const std::string& profile) {
+  const bool passive = profile == "off";
+  auto node = rclcpp::Node::make_shared("c10b_bench");
+  rclcpp::executors::SingleThreadedExecutor exec;
+  exec.add_node(node);
+  State s{};
+  double start = 0;
+  auto sub = node->create_subscription<Status>("/c10b/status", 1, [&](const Status& msg) {
+    auto next = read_state(msg.data, sim);
+    require(!s.frame || (next.generation == s.generation && next.frame >= s.frame &&
+                         next.rejected == s.rejected), "feedback reset or bad frame");
+    require(next.age >= 0 && next.age < 140 && std::abs(next.v) <= .18 &&
+            std::abs(next.w) <= 1.5 && next.lateral == 0, "abnormal feedback");
+    if (start && next.frame > s.frame)
+      std::cout << "sample " << (next.stamp - start) << ' ' << next.frame << ' ' << next.v
+                << ' ' << next.w << ' ' << next.armed << ' ' << next.stopped << ' '
+                << next.reason << ' ' << next.age << '\n';
+    s = next;
+  });
+  auto arm = node->create_client<Arm>("/c10b/arm");
+  auto stop = node->create_client<Stop>("/c10b/stop");
+  auto pub = passive ? nullptr : node->create_publisher<Twist>("/cmd_vel", rclcpp::QoS(1).best_effort());
+  auto check = [&] {
+    require(rclcpp::ok() && s.frame && seconds() >= s.stamp &&
+            (seconds() - s.stamp) * 1000 + s.age < 160, "stale status");
+    require(sub->get_publisher_count() == 1 && node->count_publishers("/cmd_vel") ==
+            (passive ? 0u : 1u) && (!pub || pub->get_subscription_count() == 1),
+            "unexpected ROS endpoints");
+    require(s.enabled != passive, "motor switch");
+  };
+  auto pump = [&] {
+    exec.spin_some();
+    check();
+    std::this_thread::sleep_for(2ms);
+  };
+  auto until = Clock::now() + 4s;
+  while (Clock::now() < until && (!s.frame || !arm->service_is_ready() ||
+         !stop->service_is_ready() || (pub && !pub->get_subscription_count())))
+    exec.spin_once(20ms);
+  require(arm->service_is_ready() && stop->service_is_ready(), "services unavailable");
+  const auto first = s.frame;
+  until = Clock::now() + 1500ms;
+  do {
+    pump();
+    require(!s.armed && s.owner == "idle" && s.stopped && s.zero() &&
+            !s.target && !s.turn && (passive || s.ready), "not stationary and idle");
+    require(Clock::now() < until, "no fresh frames");
+  } while (s.frame < first + 10);
+  if (passive) {
+    std::cout << "PASS OFF frames=" << first << ".." << s.frame << " rejected=" << s.rejected << '\n';
+    return 0;
+  }
+  Twist cmd;
+  cmd.angular.z = profile == "positive" ? .15 : profile == "negative" ? -.15 : 0.;
+  cmd.linear.x = cmd.angular.z ? .065 : .08;
+  auto request_stop = [&] {
+    auto f = stop->async_send_request(std::make_shared<Stop::Request>());
+    require(exec.spin_until_future_complete(f, 300ms) == rclcpp::FutureReturnCode::SUCCESS &&
+            f.get()->success, "stop not acknowledged");
+  };
+  try {
+    auto req = std::make_shared<Arm::Request>();
+    req->data = true;
+    auto reply = arm->async_send_request(req);
+    require(exec.spin_until_future_complete(reply, 300ms) == rclcpp::FutureReturnCode::SUCCESS &&
+            reply.get()->success, "arm failed");
+    until = Clock::now() + 180ms;
+    while (!s.armed && Clock::now() < until) pump();
+    require(s.armed && s.owner == "ros" && s.zero(), "arm not confirmed");
+    start = seconds();
+    auto next = start;
+    double last = 0;
+    int moving = 0;
+    int64_t seen = s.frame;
+    // One fixed, short forward pulse. No retry or automatic re-arm.
+    while (seconds() < start + 1.60) {
+      pump();
+      require(s.armed && s.owner == "ros" && s.v >= -.02, "motion interrupted");
+      if (s.stamp > start + .15)
+        require(s.target == cmd.linear.x && s.turn == cmd.angular.z, "unexpected target");
+      if (s.frame > seen && s.v > .02) ++moving;
+      seen = s.frame;
+      const auto now = seconds();
+      require(!last || now - last < .12, "scheduler stall");
+      if (now >= next && now < start + 1.60) {
+        pub->publish(cmd);
+        last = now;
+        next = now + .05;
+      }
+    }
+    require(moving >= 3 && s.v > .02, "no sustained motion");
+    const bool timeout = profile == "timeout";
+    const double event = timeout ? last : seconds();
+    if (!timeout) request_stop();
+    while (s.armed && seconds() < event + .45) pump();
+    require(!s.armed && s.owner == "idle" && !s.target && !s.turn &&
+            s.reason == (timeout ? "command_timeout" : "stopped"), "disarm not confirmed");
+    const double disarm = s.stamp - event;
+    require(disarm >= (timeout ? .24 : 0.) && disarm < .45, "unexpected disarm time");
+    double zero_since = 0;
+    int zeros = 0;
+    seen = s.frame;
+    while (seconds() < event + 2.7) {
+      pump();
+      require(!s.armed && s.owner == "idle" && !s.target && !s.turn, "unexpected re-arm");
+      if (s.frame == seen) continue;
+      seen = s.frame;
+      if (!s.zero()) zeros = 0;
+      else if (++zeros == 1) zero_since = s.stamp;
+      if (s.stopped && zeros >= 12 && s.stamp - event >= 1.4) {
+        std::cout << "PASS " << profile << " disarm_ms=" << 1000 * disarm
+                  << " stable_zero_start_ms=" << 1000 * (zero_since - event)
+                  << " zero_samples=" << zeros << " rejected=" << s.rejected << '\n';
+        return 0;
+      }
+    }
+    throw std::runtime_error("stop unconfirmed");
+  } catch (...) {
+    try { pub->publish(Twist{}); } catch (...) {}
+    try { request_stop(); } catch (...) {}
+    throw;
+  }
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  const std::string mode = argc == 3 ? argv[1] : "", profile = argc == 3 ? argv[2] : "";
+  const bool sim = mode == "--pty";
+  if ((!sim && mode != "--attended-stand") || env("ROS_LOCALHOST_ONLY") != "1" ||
+      env("ROS_DOMAIN_ID") != (sim ? "83" : "0") ||
+      (profile != "off" && profile != "stop" && profile != "timeout" &&
+       profile != "positive" && profile != "negative")) return 1;
+  rclcpp::init(0, nullptr);
+  int code = 2;
+  try { code = run(sim, profile); }
+  catch (const std::exception& e) { std::cerr << "FAIL " << e.what() << '\n'; }
+  rclcpp::shutdown();
+  return code;
+}

@@ -98,6 +98,13 @@ if(BUILD_TESTING)
     # Explicit hardware test only. CTest must remain independent of the cameras.
     add_executable(test_stereo_sync 06_deploy/tests/stereo_sync_x5.cpp)
     target_link_libraries(test_stereo_sync PRIVATE x5_core)
+    # Opt-in only. The attended bench executable is never installed or run by CTest.
+    add_executable(c10b_bench EXCLUDE_FROM_ALL 08_control/tests/c10b_bench.cpp)
+    ament_target_dependencies(c10b_bench rclcpp std_msgs std_srvs geometry_msgs)
+    target_compile_options(c10b_bench PRIVATE -Wall -Wextra -O0)
+    add_executable(bench_pty EXCLUDE_FROM_ALL 08_control/tests/bench_pty.cpp)
+    target_link_libraries(bench_pty PRIVATE c10b util)
+    add_dependencies(bench_pty c10b_bench)
   endif()
   add_executable(test_navigation "${comm}/tests/navigation.cpp")
   target_include_directories(test_navigation PRIVATE 11_visualization)
