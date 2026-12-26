@@ -135,6 +135,13 @@ Observation Odometry::estimate(const std::vector<Point3f>& prior, const std::vec
   if (!checkRange(tv) || !checkRange(rv) || !(o.reprojection < 1.2) || norm(t) > 0.65 * dt + 0.02 ||
       norm(rv) > 1.5 * dt + 0.02 || std::abs(t[2]) > 0.04)
     return o;
+  // For a rolling rear axle, a constant-curvature chord is parallel to the
+  // midpoint heading, including on reverse arcs. A moving foreground can
+  // dominate PnP despite a small reprojection residual. Report tracking loss
+  // on implausible lateral motion; never replace it with a zero increment.
+  constexpr double max_lateral_m = .008;  // provisional low-speed X5 calibration
+  const double lateral = t[1] * std::cos(yaw / 2) - t[0] * std::sin(yaw / 2);
+  if (std::abs(lateral) > max_lateral_m) return o;
   o.step = {t[0], t[1], yaw};
   o.tracking = true;
   return o;

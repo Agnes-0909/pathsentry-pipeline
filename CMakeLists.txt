@@ -109,13 +109,16 @@ if(BUILD_TESTING)
     # Opt-in only. The attended bench executable is never installed or run by CTest.
     add_executable(c10b_bench EXCLUDE_FROM_ALL 08_control/tests/c10b_bench.cpp)
     ament_target_dependencies(c10b_bench rclcpp std_msgs std_srvs geometry_msgs)
+    target_link_libraries(c10b_bench "${typesupport}")
     target_compile_options(c10b_bench PRIVATE -Wall -Wextra -O0)
     add_executable(zero_silence EXCLUDE_FROM_ALL 08_control/tests/zero_silence.cpp)
     target_link_libraries(zero_silence PRIVATE c10b)
     add_executable(feedback_off EXCLUDE_FROM_ALL 08_control/tests/feedback_off.cpp)
     target_link_libraries(feedback_off PRIVATE c10b)
     add_executable(bench_pty EXCLUDE_FROM_ALL 08_control/tests/bench_pty.cpp)
-    target_link_libraries(bench_pty PRIVATE c10b util)
+    ament_target_dependencies(bench_pty rclcpp std_msgs)
+    target_compile_options(bench_pty PRIVATE -O0 -Wall -Wextra)
+    target_link_libraries(bench_pty c10b util "${typesupport}")
     add_dependencies(bench_pty c10b_bench)
   endif()
   add_executable(test_serial_guard 08_control/tests/serial_guard.cpp 08_control/firmware/serial_guard.c)
@@ -137,6 +140,9 @@ if(BUILD_TESTING)
   add_test(NAME segment_replay COMMAND test_straight_replay --series
     ${CMAKE_CURRENT_SOURCE_DIR}/08_control/reports/segments_20261226.csv
     ${CMAKE_CURRENT_SOURCE_DIR}/08_control/reports/segments_20261226_status.csv)
+  add_test(NAME push_replay COMMAND test_straight_replay --push
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/reports/push30_20261226.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/reports/push30_20261226_preview.csv)
   add_executable(test_preview_replay "${comm}/tests/preview_replay.cpp")
   target_link_libraries(test_preview_replay PRIVATE planning)
   add_test(NAME preview_replay COMMAND test_preview_replay
@@ -148,6 +154,10 @@ if(BUILD_TESTING)
   add_test(NAME navigation COMMAND test_navigation
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/gs130w.yaml)
+  add_test(NAME stationary_replay COMMAND test_navigation
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/gs130w.yaml
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/reports/stationary_20261226.csv)
   foreach(test IN ITEMS protocol controller)
     add_executable(test_${test} 08_control/tests/${test}.cpp)
     target_link_libraries(test_${test} PRIVATE c10b util)

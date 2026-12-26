@@ -1,6 +1,7 @@
-// Attended manual pulses only. No autonomous input or serial access.
+// Attended fixed commands only. No autonomous steering or serial access.
 // Floor mode requires physical containment and an operator at the power cutoff.
 #include <geometry_msgs/msg/twist.hpp>
+#include <pathsentry/msg/location.hpp>
 #include <rapidjson/document.h>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
@@ -67,12 +68,53 @@ State read_state(const std::string& text, bool sim) {
 
 int run(bool sim, const std::string& profile) {
   const bool passive = profile == "off";
-  const bool straight = profile == "straight";
+  const bool continuous = profile == "continuous30";
+  const bool straight = profile == "straight" || continuous;
+  const double duration = continuous ? 4.0 : 1.60;
+  const double stop_distance = continuous ? .27 : .10;
   auto node = rclcpp::Node::make_shared("c10b_bench");
   rclcpp::executors::SingleThreadedExecutor exec;
   exec.add_node(node);
   State s{};
   double start = 0;
+  // A status can veto this test, never select a speed or turn the wheels.
+  // Latch any interruption, even if the planner recovers on the next frame.
+  int clear_frames = 0, paired_frames = 0;
+  bool veto = false;
+  double last_clear = 0;
+  int64_t last_source = 0;
+  using Location = pathsentry::msg::Location;
+  rclcpp::Subscription<Location>::SharedPtr location;
+  rclcpp::Subscription<Status>::SharedPtr preview;
+  if (continuous) {
+    // Visual-only preview remains possible when fusion excludes the wheels.
+    // Require fresh paired observations separately for this attended test.
+    location = node->create_subscription<Location>(
+        "/pathsentry/location/state", rclcpp::QoS(1).best_effort(), [&](const Location& m) {
+          auto stamp = rclcpp::Time(m.header.stamp).nanoseconds();
+          auto age = node->now().nanoseconds() - stamp;
+          if (!m.is_mock || !m.tracking || !m.wheel_available || m.vision_rejected ||
+              stamp <= last_source || age < 0 || age >= 350000000)
+            veto = true;
+          last_source = stamp;
+          ++paired_frames;
+        });
+    preview = node->create_subscription<Status>("/pathsentry/planning/status", 8,
+        [&](const Status& m) {
+          const auto now = seconds();
+          if (m.data != "mock_preview" || (last_clear && now - last_clear > .25)) veto = true;
+          last_clear = now;
+          ++clear_frames;
+        });
+  }
+  auto check_preview = [&] {
+    if (!continuous) return;
+    auto age = node->now().nanoseconds() - last_source;
+    require(paired_frames >= 5 && age >= 0 && age < 350000000 &&
+            location->get_publisher_count() == 1, "continuous localization unavailable");
+    require(clear_frames >= 5 && !veto && seconds() - last_clear < .25 &&
+            preview->get_publisher_count() == 1, "continuous preview unavailable");
+  };
   auto sub = node->create_subscription<Status>("/c10b/status", 1, [&](const Status& msg) {
     auto next = read_state(msg.data, sim);
     require(!s.frame || (next.generation == s.generation && next.frame >= s.frame &&
@@ -114,6 +156,7 @@ int run(bool sim, const std::string& profile) {
             !s.target && !s.turn && (passive || s.ready), "not stationary and idle");
     require(Clock::now() < until, "no fresh frames");
   } while (s.frame < first + 10);
+  check_preview();
   if (passive) {
     std::cout << "PASS OFF frames=" << first << ".." << s.frame << " rejected=" << s.rejected << '\n';
     return 0;
@@ -138,12 +181,14 @@ int run(bool sim, const std::string& profile) {
     start = seconds();
     auto next = start;
     double last = 0, travel = 0;
-    double observed_at = start, previous_speed = 0;
+    double observed_at = start, previous_speed = 0, previous_yaw_rate = 0, yaw = 0;
+    double last_roll = 0;
     int moving = 0;
     int64_t seen = s.frame;
-    // One fixed, short forward pulse. No retry or automatic re-arm.
-    while (seconds() < start + 1.60) {
+    // One fixed run. No retry or automatic re-arm.
+    while (seconds() < start + duration) {
       pump();
+      check_preview();
       require(s.armed && s.owner == "ros" && s.v >= -.02, "motion interrupted");
       if (s.stamp > start + .15)
         require(s.target == cmd.linear.x && s.turn == cmd.angular.z, "unexpected target");
@@ -151,17 +196,26 @@ int run(bool sim, const std::string& profile) {
       if (straight && s.frame > seen) {
         require(s.stamp >= observed_at && s.stamp - observed_at < .16 &&
                 s.v >= 0 && s.v <= .15 && std::abs(s.w) <= .85, "straight feedback bounds");
-        travel += .5 * (s.v + previous_speed) * (s.stamp - observed_at);
+        const double dt = s.stamp - observed_at;
+        travel += .5 * (s.v + previous_speed) * dt;
+        if (continuous) {
+          if (s.v > .02) last_roll = s.stamp;
+          yaw += .5 * (s.w + previous_yaw_rate) * dt;
+          previous_yaw_rate = s.w;
+          require(std::abs(yaw) < .14 && std::abs(s.w) < .50 && s.v < .135,
+                  "continuous feedback deviation");
+          require(!last_roll || s.stamp - last_roll < .30, "wheel response lost");
+        }
         observed_at = s.stamp;
         previous_speed = s.v;
         // An additional early stop, never a substitute for the timed limit or manual cutoff.
-        if (travel >= .10) break;
+        if (travel >= stop_distance) break;
       }
       seen = s.frame;
       const auto now = seconds();
       if (straight && now - start > 1.) require(moving >= 2, "no wheel response");
       require(!last || now - last < .12, "scheduler stall");
-      if (now >= next && now < start + 1.60) {
+      if (now >= next && now < start + duration) {
         pub->publish(cmd);
         last = now;
         next = now + .05;
@@ -189,7 +243,8 @@ int run(bool sim, const std::string& profile) {
       if (s.stopped && zeros >= 12 && s.stamp - event >= 1.4) {
         require(moved, "no sustained motion");
         if (straight)
-          std::cout << "straight request_s=" << event - start << " raw_m_at_stop=" << travel << '\n';
+          std::cout << profile << " request_s=" << event - start << " raw_m_at_stop=" << travel
+                    << " cause=" << (travel >= stop_distance ? "distance" : "time") << '\n';
         std::cout << "PASS " << profile << " disarm_ms=" << 1000 * disarm
                   << " stable_zero_start_ms=" << 1000 * (zero_since - event)
                   << " zero_samples=" << zeros << " rejected=" << s.rejected << '\n';
@@ -211,7 +266,8 @@ int main(int argc, char** argv) {
   const bool stand = profile == "off" || profile == "stop" || profile == "timeout" ||
                      profile == "positive" || profile == "negative";
   const bool allowed = (stand && (sim || mode == "--attended-stand")) ||
-                       (profile == "straight" && (sim || mode == "--attended-contained"));
+                       ((profile == "straight" || profile == "continuous30") &&
+                        (sim || mode == "--attended-contained"));
   if (!allowed || env("ROS_LOCALHOST_ONLY") != "1" ||
       env("ROS_DOMAIN_ID") != (sim ? "83" : "0")) return 1;
   rclcpp::init(0, nullptr);

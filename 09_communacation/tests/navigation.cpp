@@ -1,6 +1,7 @@
 #include <fstream>
 #include <iostream>
 #include <opencv2/imgproc.hpp>
+#include <sstream>
 
 #include "plot.hpp"
 #include "ps/depth.hpp"
@@ -9,6 +10,80 @@ using namespace ps;
 
 void require(bool b, const char* why) {
   if (!b) throw std::runtime_error(why);
+}
+// Generate reprojection correspondences for a given rear-axle increment.
+// The motion samples are real; the image correspondences are synthetic.
+Observation project_step(const Stereo& s, Pose step, double dt) {
+  cv::Matx33d rot;
+  cv::Rodrigues(cv::Vec3d(0, 0, step.yaw), rot);
+  std::vector<cv::Point3f> prior;
+  std::vector<cv::Point2f> next;
+  for (int i = 0; i < 80; ++i) {
+    cv::Vec3d q((i % 10 - 4.5) * .08, (i / 10 - 3.5) * .07, 1. + (i % 7) * .13);
+    prior.emplace_back(q[0], q[1], q[2]);
+    auto body = s.to_base * q + s.origin - cv::Vec3d(step.x, step.y, 0);
+    auto uv = cv::Matx33d(s.K) * (s.to_base.t() * (rot.t() * body - s.origin));
+    next.emplace_back(uv[0] / uv[2], uv[1] / uv[2]);
+  }
+  return Odometry(s).estimate(prior, next, dt);
+}
+
+void stationary_replay(const Stereo& s, const std::string& csv) {
+  std::ifstream input(csv);
+  std::string line;
+  std::getline(input, line);
+  int run = 0, count = 0, rejected = 0;
+  double previous = 0;
+  Fusion raw, filtered;
+  auto finish = [&] {
+    require(count > 30 && raw.consistency.fault() == WheelConsistency::zero_conflict,
+            "stationary conflict not reproduced");
+    require(rejected >= 3 && filtered.consistency.fault() == WheelConsistency::none &&
+                std::hypot(filtered.pose.x, filtered.pose.y) < 1.e-8,
+            "lateral visual motion falsely excluded stationary wheels");
+    std::cout << "stationary run=" << run << " frames=" << count
+              << " rejected=" << rejected << std::endl;
+  };
+  while (std::getline(input, line)) {
+    std::replace(line.begin(), line.end(), ',', ' ');
+    std::istringstream row(line);
+    int id, tracked, inliers;
+    double stamp;
+    Pose p;
+    require(bool(row >> id >> stamp >> p.x >> p.y >> p.yaw >> tracked >> inliers) &&
+                tracked == 1 && inliers >= 14, "bad stationary sample");
+    if (id != run) {
+      if (run) finish();
+      require(id == run + 1, "run order");
+      run = id;
+      raw = Fusion();
+      filtered = Fusion();
+      count = rejected = 0;
+      previous = 0;
+    }
+    stamp *= 1.e-9;
+    const double dt = previous ? stamp - previous : 1. / 15;
+    previous = stamp;
+    auto observed = project_step(s, p, dt);
+    ++count;
+    raw.update(dt, Pose{}, p, .1, true);
+    std::optional<Pose> accepted;
+    if (observed.tracking) accepted = observed.step;
+    else ++rejected;
+    filtered.update(dt, Pose{}, accepted, .1, true);
+  }
+  require(run == 2, "missing stationary recording");
+  finish();
+  // Longitudinal motion against zero wheel speed must still trigger a fault.
+  for (double sign : {-1., 1.}) {
+    const auto bend = arc({.30 * sign, .85}, .32);
+    require(std::abs(bend.y) > .008 && project_step(s, bend, .32).tracking, "valid arc rejected");
+    auto straight = project_step(s, {.01 * sign, 0, 0}, .1);
+    require(straight.tracking, "lost straight step");
+    Fusion moving;
+    for (int i = 0; i < 8; ++i) moving.update(.1, Pose{}, straight.step, .1, true);
+    require(moving.consistency.fault() == WheelConsistency::zero_conflict, "missed wheel fault");
+  }
 }
 void stereo(const Stereo& s, const Vehicle& car) {
   require(std::abs(s.baseline - 0.079969) < 0.0001, "baseline units");
@@ -191,6 +266,10 @@ void simulation(const Vehicle& car, Pose p, const Route& obstacles, const std::s
   if (!obstacles.empty()) require(peak > .29, "insufficient clearance");
 }
 int main(int argc, char** argv) try {
+  if (argc == 4) {
+    stationary_replay(Stereo(argv[2], Vehicle(argv[1])), argv[3]);
+    return 0;
+  }
   require(argc == 3, "expected vehicle and stereo YAML");
   Vehicle v(argv[1]);
   geometry(v, argv[2]);

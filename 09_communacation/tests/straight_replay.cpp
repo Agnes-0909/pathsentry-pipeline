@@ -1,4 +1,4 @@
-// Passive playback of the first pulse or the subsequent segmented drive.
+// Passive playback of supervised drives and the motor-off push.
 // Never starts ROS, opens a serial port or drives motors.
 #include "ps/planning.hpp"
 #include <fstream>
@@ -128,6 +128,37 @@ void series(const char* observations, const char* feedback) {
         std::abs(total.at("fusion").y + .0047) < .001, "incorrect SE(2) composition");
 }
 
+// Compare only matching source frames. Nearest occupied cells may switch
+// between surfaces, so this range difference must not calibrate wheel speed.
+void push_preview(const char* preview, const std::map<int64_t, int64_t>& frames,
+                  double first, double last) {
+  Track range;
+  double previous = 0, worst = 0, peak_turn = 0;
+  size_t turning = 0;
+  read(preview, [&](const Fields& f) {
+    const auto stamp = std::stoll(f.at(0));
+    const auto t = stamp * 1.e-9;
+    const double age = std::stod(f.at(6)) * .001;
+    check(frames.at(stamp) == std::stoll(f.at(1)) && f.at(2) == "1", "unpaired depth");
+    check(t > previous && age >= 0 && age < .35 && (!previous || t - previous + age < .35),
+          "expired preview");
+    previous = t;
+    worst = std::max(worst, age);
+    const double distance = std::stod(f.at(3));
+    check(distance > 0 && distance < 4 && std::stod(f.at(4)) == .08, "invalid preview");
+    const double turn = std::abs(std::stod(f.at(5)));
+    if (turn > .001) ++turning;
+    peak_turn = std::max(peak_turn, turn);
+    range.push_back({t, {distance, 0, 0}});
+  });
+  check(range.size() == frames.size(), "missing preview");
+  const double from = mean(range, first - 1.85).x, to = mean(range, last + .85).x;
+  check(from > 1.15 && from < 1.35 && to > .80 && to < .95, "marker range changed");
+  std::cout << "preview frames=" << range.size() << " worst_age_ms=" << worst * 1000
+            << " turning=" << turning << " max_abs_w=" << peak_turn << " range_m=" << from
+            << " to=" << to << " difference=" << from - to << '\n';
+}
+
 // Reuse the measured camera sampling intervals, with ideal actuation, known
 // pose and no obstacles. The injected offsets are not measured deviations.
 void correction(const Vehicle& car, const Track& states, double sign) {
@@ -156,12 +187,15 @@ int main(int argc, char** argv) try {
     series(argv[2], argv[3]);
     return 0;
   }
+  const bool push = argc == 4 && std::string(argv[1]) == "--push";
   check(argc == 4, "expected odometry CSV, status CSV and vehicle calibration");
   std::map<std::string, Track> tracks;
+  std::map<int64_t, int64_t> frames;
+  int64_t previous_frame = 0;
   Wheels wheels;
   double first = 0, last = 0;
   int tracked = 0;
-  read(argv[1], [&](const Fields& f) {
+  read(argv[push ? 2 : 1], [&](const Fields& f) {
     const auto& source = f.at(0);
     const double t = std::stoll(f.at(1)) * 1e-9;
     if (source == "speed") {
@@ -173,6 +207,11 @@ int main(int argc, char** argv) try {
     }
     if (source == "delta") {
       check(f.at(9) == "1" && std::stoll(f.at(13)) <= 1000000, "bad stereo sample");
+      if (push) {
+        check(!previous_frame || std::stoll(f.at(8)) == previous_frame, "broken VO chain");
+        previous_frame = std::stoll(f.at(7));
+        check(frames.emplace(std::stoll(f.at(1)), previous_frame).second, "duplicate source");
+      }
       ++tracked;
       return;
     }
@@ -188,7 +227,9 @@ int main(int argc, char** argv) try {
     tracks[source].push_back({t, p});
   });
   const auto& states = tracks.at("fusion");
-  check(first && last > first && tracked == 52 && states.size() == 52, "missing pulse");
+  const int expected = push ? 128 : 52;
+  check(first && last > first && tracked == expected && states.size() == size_t(expected),
+        "missing motion or tracking sample");
   for (auto source : {"visual", "wheel", "fusion"}) {
     const auto& track = tracks.at(source);
     const Pose base = mean(track, first - 1.85);
@@ -197,7 +238,15 @@ int main(int argc, char** argv) try {
     for (auto s : track) peak = std::max(peak, std::abs(relative(base, s.p).y));
     std::cout << source << " x=" << end.x << " y=" << end.y << " yaw_deg=" << end.yaw/rad
               << " peak_abs_y=" << peak << '\n';
-    check(end.x > .08 && end.x < .13 && peak < .01, "unexpected straight pulse");
+    if (push)
+      check(end.x > .28 && end.x < .34 && peak < .02 && std::abs(end.yaw) < 3 * rad,
+            "unexpected push trajectory");
+    else
+      check(end.x > .08 && end.x < .13 && peak < .01, "unexpected straight pulse");
+  }
+  if (push) {
+    push_preview(argv[3], frames, first, last);
+    return 0;
   }
 
   // Status timestamps are relative to the client's monotonic command clock.
