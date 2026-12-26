@@ -1,0 +1,6 @@
+precheck_subset cells=37 path=126 peak_y=-0.25
+blocked_snapshot cells=125 path=0 peak_y=0
+later_subset cells=28 path=126 peak_y=-0.25
+recovered_without x=2.5 y=-0.25
+precheck_blocked_with x=2.5 y=-0.25
+single_removals_restoring=1 single_additions_blocking=1

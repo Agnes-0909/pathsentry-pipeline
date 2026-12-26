@@ -1,0 +1,16 @@
+[planner_node-2] [INFO] [1798294113.843222842] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=38 occupied=77 path=128 peak_y=-0.250
+[planner_node-2] [INFO] [1798294115.843425593] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=40 occupied=77 path=128 peak_y=-0.250
+[planner_node-2] [INFO] [1798294117.912522606] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=41 occupied=77 path=128 peak_y=-0.250
+[planner_node-2] [INFO] [1798294119.973969508] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=31 occupied=117 path=128 peak_y=-0.250
+[planner_node-2] [INFO] [1798294121.978892584] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=27 occupied=119 path=128 peak_y=-0.250
+[planner_node-2] [INFO] [1798294124.047155808] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=29 occupied=120 path=128 peak_y=-0.250
+[planner_node-2] [INFO] [1798294126.111570704] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=31 occupied=120 path=128 peak_y=-0.250
+[planner_node-2] [INFO] [1798294128.113389911] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=31 occupied=120 path=128 peak_y=-0.250
+[planner_node-2] [WARN] [1798294130.044535940] [pathsentry.distance.planning_preview]: distance_hold stamp_ns=1798294129952906256 reason=blocked
+[planner_node-2] [WARN] [1798294130.044797731] [pathsentry.distance.planning_preview]: distance_block_v1 1798294129952906256 2395 3 0 0 0 125 20 806000000 21 87e000000 22 18d2000000 23 8c0000000 24 880000000 25 880000000 26 c00000000 27 7000000000 28 f000000000 29 1a000000000 37 2000 38 3000 39 8000002000 40 800000f000 41 2000000f006 42 7800001fc1f 43 7000001a63a 44 f800001020e 45 f8000000002 46 3f0000010010 47 200000010070 48 200000000008 49 10058 50 507f8
+[planner_node-2] [INFO] [1798294130.176400726] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=35 occupied=131 path=0 peak_y=0.000
+[planner_node-2] [INFO] [1798294132.244321492] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=31 occupied=261 path=0 peak_y=0.000
+[planner_node-2] [INFO] [1798294134.307925098] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=35 occupied=283 path=0 peak_y=0.000
+[planner_node-2] [INFO] [1798294136.312752508] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=49 occupied=324 path=0 peak_y=0.000
+[planner_node-2] [INFO] [1798294138.316182212] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=40 occupied=396 path=0 peak_y=0.000
+[fusion_node-1] [WARN] [1798294140.173310320] [pathsentry.distance.fusion]: Wheel input excluded until restart: zero wheel speed during visual motion. Visual preview only.
