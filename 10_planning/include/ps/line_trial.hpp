@@ -1,5 +1,6 @@
 #pragma once
 #include "ps/planning.hpp"
+#include "ps/steering_fit.hpp"
 
 namespace ps {
 // One fixed outbound task. Odom stays at the original rear axle, including
@@ -24,13 +25,7 @@ class LineTrial {
                  ? pursuit(vehicle,p,{p,{p.x+ahead,0,0}},ahead)
                  : pursuit(vehicle,p,path,ahead);
     if (!preview || !u.w) return u;
-    // Single-speed fit, restricted to preview. Blend the nominal curvature
-    // gain with the observed ratio to avoid extrapolating the full correction.
-    constexpr double nominal_radius = .08/.15;
-    const double observed_radius = u.w < 0 ? .3329 : .5847;
-    const double gain = .5 + .5 * nominal_radius/observed_radius;
-    const double limit = std::min(.15,u.v/vehicle.radius);
-    return {u.v,std::clamp(u.w/gain,-limit,limit)};
+    return {u.v,fitted_turn(u.w,std::min(.15,u.v/vehicle.radius))};
   }
   bool finished() const { return reached; }
   Route plan(Pose p, const Route& world) {

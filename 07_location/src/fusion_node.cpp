@@ -16,7 +16,7 @@ using Path = nav_msgs::msg::Path;
 using Tf = tf2_msgs::msg::TFMessage;
 using Twist = geometry_msgs::msg::TwistStamped;
 class Localization : public rclcpp::Node {
-  Vehicle vehicle{calibration("camera_to_base")};
+  Vehicle vehicle{vehicle_profile(*this)};
   Wheels wheel;
   Fusion fused{vehicle.radius};
   Pose visual_pose;

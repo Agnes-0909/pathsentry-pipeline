@@ -11,6 +11,14 @@ inline std::string calibration(const std::string& name) {
   return ament_index_cpp::get_package_share_directory("pathsentry") + "/calibration/" + name +
          ".yaml";
 }
+// Only the isolated, explicitly requested short-course graph may use the
+// measured profile. A normal launch still uses the standard mock calibration.
+inline std::string vehicle_profile(rclcpp::Node& node) {
+  if (!node.declare_parameter<bool>("return60",false)) return calibration("camera_to_base");
+  if (std::string(node.get_namespace())!="/pathsentry/return60")
+    throw std::invalid_argument("return60 requires its own namespace");
+  return calibration("return60");
+}
 inline geometry_msgs::msg::Pose message(Pose p) {
   geometry_msgs::msg::Pose m;
   m.position.x = p.x;

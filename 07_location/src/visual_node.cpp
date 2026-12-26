@@ -114,7 +114,7 @@ class Vision : public rclcpp::Node {
  public:
   Vision()
       : Node("stereo_vo"),
-        vehicle(calibration("camera_to_base")),
+        vehicle(vehicle_profile(*this)),
         stereo(declare_parameter<std::string>("calibration", calibration("gs130w")), vehicle),
         vo(stereo),
         depth(stereo) {

@@ -94,6 +94,9 @@ target_link_libraries(control_node c10b)
 install(DIRECTORY "${comm}/launch" DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
+  add_executable(return_replay 08_control/tests/return_replay.cpp)
+  add_test(NAME return_replay COMMAND return_replay
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/reports/left_after_update_20261226/timing.csv)
   add_executable(arc_depth_replay 08_control/tests/arc_depth_replay.cpp)
   add_test(NAME arc_depth_replay COMMAND arc_depth_replay
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/reports/left_20261226/depth_timing.csv)
@@ -233,8 +236,9 @@ if(BUILD_TESTING)
   add_test(NAME ros_stereo COMMAND test_stereo sim)
   add_test(NAME ros_preview COMMAND test_stereo preview)
   add_test(NAME ros_arc_preview COMMAND test_stereo arc_preview)
+  add_test(NAME ros_return60 COMMAND test_stereo return60)
   add_test(NAME ros_wheel_conflict COMMAND test_stereo wheel_conflict)
-  set_tests_properties(ros_stereo ros_preview ros_arc_preview ros_wheel_conflict PROPERTIES TIMEOUT 35
+  set_tests_properties(ros_stereo ros_preview ros_arc_preview ros_return60 ros_wheel_conflict PROPERTIES TIMEOUT 35
     ENVIRONMENT "ROS_LOCALHOST_ONLY=1;ROS_DOMAIN_ID=75;LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}:$ENV{LD_LIBRARY_PATH}")
   foreach(mode IN ITEMS mock serial)
     add_test(NAME ros_${mode} COMMAND test_pipeline ${mode})

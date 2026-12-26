@@ -81,3 +81,13 @@ cmake --build build --target bench_pty -j1
 | `positive`、`negative` | 0.065 m/s，分别为 +0.15、−0.15 rad/s | 主动调用停车服务，转向方向由车旁观察者核实 |
 
 每次按 50 ms 间隔最多发布 1.6 秒，退出前检查撤销使能、目标归零、连续至少 12 个不同帧的零速样本和驱动停车状态。超时测试期间 X5 和 C10B 之间的串口通信持续正常。它无法验证 USB 中断或 X5 断电后的独立停车。出现异常应立即关闭电机，确认车辆停止后再排查。
+
+## 单次短程闭环纠偏
+
+[短程感知启动文件](../09_communacation/launch/return60.launch.xml)使用独立话题前缀和[现场核对的车体配置](../07_location/calibration/GEOMETRY.md)，只启动感知、定位和规划预览，不启动驱动或请求使能。使用前须核实现场、安装与该记录一致。预览只在前方 70 cm 的后轴路线内检查通行条件，另保留车体及 17 cm 余量。短程客户端直接否决后轴纵向 −8 到 72 cm、左右各 43 cm 内的障碍点，不会绕开障碍。轨迹从起步后轴出发，x 为起步方向，y 向左。
+
+在 X5 单独构建 `cmake --build build --target bench_pty preview_timing stereo_snapshot -j1`。完成 ROS 环境加载后，`./build/bench_pty --correction` 只用域 83 的伪终端和闭环模型。用 `./build/return_replay 07_location/reports/left_after_update_20261226/timing.csv` 回放双目延迟。运行短程感知时，电机 OFF，`./build/preview_timing 20 --ros-args -r __ns:=/pathsentry/return60` 只统计消息，`./build/c10b_bench --attended-return60 correction_check` 只验起步条件。以上只读程序均不会发车。
+
+[单次客户端](tests/c10b_bench.cpp)的 `correction` 模式只能在人工看护的平整空场单独授权运行，前方至少 1.2 m、左右各 0.5 m 净空，远端有能拦车的稳固软限位。全程有人随车可立即关断电机。固定速度指令 0.08 m/s，先给 +0.12 rad/s 的短暂左偏。原始轮速积分或融合 x 到 9 cm、融合航向到 0.14 rad，任一触发后永久进入[回线阶段](tests/return_window.hpp)。目标为原直线上前方 20 cm 的点，使用短弧拟合补偿，角速度指令限制在 ±0.15 rad/s，每次变化最多 0.06 rad/s。原始轮速积分 56 cm、融合 x 57 cm 或 8.5 s 先到者请求停车。实际停车位置还受传感器延迟、惯性等影响。
+
+只有非模拟有效定位、轮速配对、视觉通过、一致的采集时间和帧号、有效深度、规划状态正常且车辆在起点时才允许启动。深度及配对窗口须连续至少 1 秒，上帧过期 250 ms 不能靠新帧覆盖。位姿、轮速、指令回读、来源数量、近区占用或时效不合格会中止。单次进程不重试。日志中的 PASS 表示按约束行驶并停稳。回线效果还须单独评价峰值横偏、最终横偏、航向及独立视觉轨迹。

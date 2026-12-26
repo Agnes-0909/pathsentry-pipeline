@@ -1,0 +1,21 @@
+<launch>
+  <!-- Attended short-course sensing only. Does not arm or launch a drive client. -->
+  <group>
+    <push-ros-namespace namespace="pathsentry/return60"/>
+    <node pkg="pathsentry" exec="fusion_node" output="screen" on_exit="shutdown">
+      <param name="return60" value="true" type="bool"/>
+      <remap from="control/velocity" to="/c10b/velocity"/>
+      <remap from="/tf" to="/pathsentry/return60/tf"/>
+    </node>
+    <node pkg="pathsentry" exec="planner_node" output="screen" on_exit="shutdown">
+      <param name="return60" value="true" type="bool"/>
+    </node>
+    <node pkg="pathsentry" exec="visual_node" output="screen" on_exit="shutdown">
+      <param name="return60" value="true" type="bool"/>
+    </node>
+    <node pkg="pathsentry" exec="perception_node" output="screen" on_exit="shutdown">
+      <param name="stereo" value="true"/>
+      <param name="stereo_hz" value="15"/>
+    </node>
+  </group>
+</launch>

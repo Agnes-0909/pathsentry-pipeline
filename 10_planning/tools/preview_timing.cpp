@@ -89,15 +89,16 @@ struct Trace {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 2 || argc > 3) {
+  const auto args = rclcpp::remove_ros_arguments(argc, argv);
+  if (args.size() < 2 || args.size() > 3) {
     std::cerr << "usage: preview_timing SECONDS [continuous_timing.csv]\n";
     return 1;
   }
   int seconds = 0;
-  const std::string_view arg(argv[1]);
+  const std::string_view arg(args[1]);
   const auto parsed = std::from_chars(arg.begin(), arg.end(), seconds);
   if (parsed.ec != std::errc{} || parsed.ptr != arg.end() || seconds < 1 || seconds > 600) return 1;
-  rclcpp::init(0, nullptr);
+  rclcpp::init(argc, argv);
   auto node = std::make_shared<rclcpp::Node>("preview_timing", "/pathsentry");
   Trace trace;
   const auto qos = rclcpp::QoS(32).best_effort();
@@ -141,7 +142,7 @@ int main(int argc, char** argv) {
                   !trace.depth.empty() && !trace.frame.empty();
   rclcpp::shutdown();
   if (!complete) return 2;
-  if (argc == 3 && !trace.save(argv[2])) {
+  if (args.size() == 3 && !trace.save(args[2].c_str())) {
     std::cerr << "Cannot export an uninterrupted preview trace\n";
     return 3;
   }

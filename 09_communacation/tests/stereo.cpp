@@ -45,12 +45,13 @@ StereoPair texture() {
   pair.right.assign(b.datastart, b.dataend);
   return pair;
 }
-void preview_test(bool arcs = false) {
-  auto ns = "/planner_test_" + std::to_string(getpid());
+void preview_test(bool arcs = false, bool correction = false) {
+  auto ns = correction ? "/pathsentry/return60" : "/planner_test_" + std::to_string(getpid());
   auto node = std::make_shared<rclcpp::Node>("injector", ns);
   std::vector<std::string> options;
   if (arcs)
     options={"-p","line_trial:=true","-p","goal_x:=3.5","-p","arc_preview:=true"};
+  if (correction) options = {"-p","return60:=true"};
   Process process("planner_node", ns, "", options);
   auto pose = node->create_publisher<Location>(ps::location, ps::latest());
   auto cloud = node->create_publisher<Obstacles>("perception/obstacles", ps::latest());
@@ -91,14 +92,33 @@ void preview_test(bool arcs = false) {
       if (scenario == 8) l.pose.pose.position.x = 3.48;
     } else if (scenario == 1) o.points.push_back(ps::point_msg({1.8f, 0, 0.1f}));
     if (scenario == 3) o.points.push_back(ps::point_msg({.25f, 0, 0.1f}));
-    if (scenario == 4) l.tracking = false;
+    if (scenario == 4 && !correction) l.tracking = false;
     if (scenario == 5)
       l.header.stamp = o.header.stamp = node->now() - rclcpp::Duration::from_seconds(.5);
+    if (correction) {
+      l.is_mock = o.is_mock = scenario == 1;
+      l.valid = scenario != 2;
+      l.wheel_available = scenario != 4;
+    }
     pose->publish(l);
     cloud->publish(o);
   };
   wait_for(
       node, [&] { return speed > 0 && turn == 0; }, tick, "straight");
+  if (correction) {
+    wait_for(node, [&] { return reason=="preview"; }, tick, "non-mock preview");
+    for (auto why : {"localization_unavailable","localization_unavailable","blocked",
+                     "localization_unavailable"}) {
+      ++scenario;
+      reason.clear();
+      wait_for(node, [&] { return reason==why && !speed && !turn; }, tick, why);
+    }
+    check(!node->count_publishers(ps::request) && !node->count_publishers(ps::trial_command)
+          && !node->count_publishers("/cmd_vel"), "return preview published a command");
+    process.stop_cleanly();
+    std::cout << "PASS return60 profile, interlocks and command isolation\n";
+    return;
+  }
   scenario = 1;
   wait_for(
       node, [&] { return speed > 0 && std::abs(turn) > 0.001; }, tick, "steer");
@@ -172,6 +192,7 @@ void wheel_conflict_test() {
 }
 void test(const std::string& mode) {
   if (mode == "wheel_conflict") return wheel_conflict_test();
+  if (mode == "return60") return preview_test(false,true);
   if (mode == "preview") return preview_test();
   if (mode == "arc_preview") return preview_test(true);
   bool sim = mode == "sim", c10b = mode == "c10b";

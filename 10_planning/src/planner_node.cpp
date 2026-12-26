@@ -15,8 +15,10 @@ using Path = nav_msgs::msg::Path;
 using Twist = geometry_msgs::msg::TwistStamped;
 using Status = std_msgs::msg::String;
 class Preview : public rclcpp::Node {
-  Vehicle car{calibration("camera_to_base")};
-  Planner planner{car};
+  Vehicle car{vehicle_profile(*this)};
+  const bool correction = get_parameter("return60").as_bool();
+  Planner planner{car, correction ? .70 : std::numeric_limits<double>::infinity(),
+                  correction ? .05 : 0.};
   std::optional<LineTrial> trial;
   std::deque<Location> states;
   std::deque<Obstacles::ConstSharedPtr> clouds;
@@ -64,7 +66,7 @@ class Preview : public rclcpp::Node {
     if (!(age >= 0 && age < 0.35)) return output(h, "stale");
     if (state.is_mock != car.mock || cloud.is_mock != car.mock || h.frame_id != "odom" ||
         state.child_frame_id != "base_link" || cloud.header.frame_id != "base_link" ||
-        !state.tracking || state.vision_rejected || (trial && !state.wheel_available) ||
+        !state.tracking || state.vision_rejected || ((trial || correction) && !state.wheel_available) ||
         (!car.mock && !state.valid))
       return output(h, "localization_unavailable");
     if (!cloud.observed) return output(h, "depth_unknown");
@@ -103,6 +105,7 @@ class Preview : public rclcpp::Node {
   Preview() : Node("planning_preview") {
     const bool arc_preview = declare_parameter<bool>("arc_preview",false);
     if (declare_parameter<bool>("line_trial",false)) {
+      if (correction) throw std::invalid_argument("return60 is preview only");
       trial.emplace(car,declare_parameter<double>("goal_x",5.5),arc_preview);
       if (!car.mock) commands = create_publisher<Twist>(trial_command,4);
     } else if (arc_preview) {

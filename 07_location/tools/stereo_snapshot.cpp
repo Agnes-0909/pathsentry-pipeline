@@ -9,8 +9,9 @@ using namespace std::chrono_literals;
 using Pair = pathsentry::msg::StereoPair;
 
 int main(int argc, char** argv) try {
-  if (argc != 2) throw std::runtime_error("usage: stereo_snapshot output_prefix");
-  rclcpp::init(0, nullptr);
+  const auto args = rclcpp::remove_ros_arguments(argc, argv);
+  if (args.size() != 2) throw std::runtime_error("usage: stereo_snapshot output_prefix");
+  rclcpp::init(argc, argv);
   auto node = rclcpp::Node::make_shared("stereo_snapshot");
   Pair::ConstSharedPtr frame;
   const auto start = node->now();
@@ -37,7 +38,7 @@ int main(int argc, char** argv) try {
             << " right_ns=" << frame->right_timestamp << '\n';
   rclcpp::shutdown();
   auto write = [&](const char* suffix, const auto& pixels) {
-    std::ofstream out(std::string(argv[1]) + suffix, std::ios::binary);
+    std::ofstream out(args[1] + suffix, std::ios::binary);
     out << "P5\n640 544\n255\n";
     out.write(reinterpret_cast<const char*>(&pixels.front()), pixels.size());
     out.close();

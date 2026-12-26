@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -29,20 +30,23 @@ struct Child {
   }
 };
 enum class Case { normal, stationary, slow, stall, lost_preview, blocked, unpaired, stale,
-                  near, wrong_turn, delayed, depth_gap };
+                  near, wrong_turn, delayed, depth_gap, mock, invalid, mismatch, diverged };
+struct Sample { double x = 0, y = 0, yaw = 0; };
 
 // Only in the PTY domain. The separate child owns all ROS threads.
-int preview_source(Case scenario) {
+int preview_source(Case scenario, int telemetry) {
+  const bool correction = telemetry >= 0;
   if (scenario == Case::delayed) std::this_thread::sleep_for(3s);
   rclcpp::init(0, nullptr);
   auto node = rclcpp::Node::make_shared("pty_preview");
-  auto pub = node->create_publisher<std_msgs::msg::String>("/pathsentry/planning/status", 1);
+  const std::string ns = correction ? "/pathsentry/return60/" : "/pathsentry/";
+  auto pub = node->create_publisher<std_msgs::msg::String>(ns+"planning/status", 1);
   std_msgs::msg::String status;
   status.data = scenario == Case::blocked ? "blocked" : "mock_preview";
   auto localization = node->create_publisher<pathsentry::msg::Location>(
-      "/pathsentry/location/state", rclcpp::QoS(1).best_effort());
+      ns+"location/state", rclcpp::QoS(1).best_effort());
   auto depth = node->create_publisher<pathsentry::msg::Obstacles>(
-      "/pathsentry/perception/obstacles", rclcpp::QoS(1).best_effort());
+      ns+"perception/obstacles", rclcpp::QoS(1).best_effort());
   pathsentry::msg::Obstacles cloud;
   cloud.header.frame_id = "base_link";
   cloud.observed = cloud.is_mock = true;
@@ -57,11 +61,27 @@ int preview_source(Case scenario) {
   state.pose.pose.orientation.w = 1.;
   state.tracking = state.is_mock = true;
   state.wheel_available = scenario != Case::unpaired;
+  if (correction) {
+    state.is_mock = cloud.is_mock = scenario == Case::mock;
+    state.valid = !state.is_mock && scenario != Case::invalid;
+    if (scenario != Case::blocked && !state.is_mock) status.data = "preview";
+  }
+  Sample p;
   while (rclcpp::ok()) {
+    if (correction) {
+      while (read(telemetry, &p, sizeof(p)) == sizeof(p)) {}
+      state.pose.pose.position.x = p.x;
+      state.pose.pose.position.y = p.y;
+      const auto yaw = scenario == Case::diverged && p.x > .05 ? .4 : p.yaw;
+      state.pose.pose.orientation.z = std::sin(.5*yaw);
+      state.pose.pose.orientation.w = std::cos(.5*yaw);
+    }
     state.header.stamp = node->now() - rclcpp::Duration::from_seconds(
         scenario == Case::stale ? .5 : scenario == Case::depth_gap ? .20 : .09);
     cloud.header.stamp = state.header.stamp;
     cloud.source_frame = ++state.source_frame;
+    state.hardware_timestamp = state.source_frame * 60000000;
+    if (scenario == Case::mismatch) ++cloud.source_frame;
     depth->publish(cloud);
     localization->publish(state);
     pub->publish(status);
@@ -74,13 +94,21 @@ int preview_source(Case scenario) {
 bool exercise(const std::string& profile, bool off, Case scenario = Case::normal) {
   const bool continuous = profile == "continuous30";
   const bool arc = profile == "arc_right" || profile == "arc_left";
+  const bool correction = profile == "correction";
   const bool inhibit = off || scenario == Case::blocked || scenario == Case::unpaired ||
                        scenario == Case::stale || scenario == Case::near ||
-                       scenario == Case::depth_gap;
+                       scenario == Case::depth_gap || scenario == Case::mock ||
+                       scenario == Case::invalid || scenario == Case::mismatch;
+  int motion[2]{-1,-1};
+  if (correction && pipe2(motion, O_NONBLOCK | O_CLOEXEC) != 0) return false;
+  struct PipeCleanup {
+    int* fd;
+    ~PipeCleanup() { if (fd[0]>=0) { close(fd[0]); close(fd[1]); } }
+  } cleanup{motion};
   Child previews{-1};
-  if (continuous || arc) {
+  if (continuous || arc || correction) {
     previews.pid = fork();
-    if (!previews.pid) _exit(preview_source(scenario));
+    if (!previews.pid) _exit(preview_source(scenario, motion[0]));
     if (previews.pid < 0) return false;
   }
   int master, slave;
@@ -108,6 +136,12 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
   const auto start = Clock::now();
   auto next = start, first = start, stopped = start;
   Child test{-1};
+  Sample pose;
+  bool left = false, countersteered = false;
+  double peak = 0;
+  auto turn = [](const c10b::Command& c) {
+    return static_cast<int16_t>(c[7]*256 + c[8]) / 1000.;
+  };
   bool passed = false, dropped = false;
   while (Clock::now() - start < 15s) {
     auto n = read(master, packet.data() + used, packet.size() - used);
@@ -119,7 +153,14 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
         ++zeros;
         if (moves && stopped == start) stopped = Clock::now();
       } else {
-        if (inhibit || last != expected || stopped != start) break;
+        if (inhibit || stopped != start) break;
+        if (correction) {
+          const double w = turn(last);
+          if (std::abs(w) > .15 || last != c10b::encode({.08,w})) break;
+          if (!moves && w != .12) break;
+          left |= w > .08;
+          countersteered |= left && w < -.04;
+        } else if (last != expected) break;
         if (!moves++) first = Clock::now();
       }
     }
@@ -134,6 +175,15 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
           kill(previews.pid, SIGINT);
           dropped = true;
         }
+      }
+      if (correction) {
+        if (feedback != zero) {
+          pose.x += .004 * std::cos(pose.yaw);
+          pose.y += .004 * std::sin(pose.yaw);
+          pose.yaw += .05 * turn(feedback);
+          peak = std::max(peak, std::abs(pose.y));
+        }
+        if (write(motion[1], &pose, sizeof(pose)) != sizeof(pose)) break;
       }
       unsigned char f[24]{123, static_cast<unsigned char>(off), feedback[3], feedback[4],
                           0, 0, feedback[7], feedback[8]};
@@ -156,12 +206,20 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
       if (WIFEXITED(status) && last == zero) {
         if (inhibit)
           passed = WEXITSTATUS(status) == 2 && !moves;
-        else if (scenario == Case::stationary || scenario == Case::wrong_turn)
+        else if (scenario == Case::stationary || scenario == Case::wrong_turn ||
+                 scenario == Case::diverged)
           passed = WEXITSTATUS(status) == 2 && moves > 0 && stopped - first < 1300ms;
         else if (scenario == Case::lost_preview || scenario == Case::stall)
           passed = WEXITSTATUS(status) == 2 && moves > 0 && stopped - first > 1200ms &&
                    stopped - first < 1950ms;
-        else if (arc) {
+        else if (correction) {
+          passed = WEXITSTATUS(status)==0 && left && countersteered &&
+                   stopped-first < 8600ms && pose.x > .53 && pose.x < .61 &&
+                   peak > .009 && peak < .045 && std::abs(pose.y) < .01 &&
+                   std::abs(pose.yaw) < .07;
+          std::cout << "pty_pose " << pose.x << ' ' << pose.y << ' ' << pose.yaw
+                    << " peak=" << peak << std::endl;
+        } else if (arc) {
           const auto elapsed = stopped - first;
           passed = WEXITSTATUS(status) == 0 && moves >= 40 &&
                    (scenario == Case::slow ? elapsed > 2850ms && elapsed < 3150ms
@@ -190,6 +248,14 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
 
 int main(int argc, char** argv) {
   if (setenv("ROS_DOMAIN_ID", "83", 1) || setenv("ROS_LOCALHOST_ONLY", "1", 1)) return 1;
+  if (argc == 2 && std::string(argv[1]) == "--correction") {
+    if (!exercise("correction",true)) return 1;
+    for (auto c : {Case::mock, Case::invalid, Case::mismatch, Case::near, Case::unpaired,
+                   Case::blocked, Case::depth_gap, Case::diverged, Case::lost_preview,
+                   Case::normal})
+      if (!exercise("correction",false,c)) return 1;
+    return 0;
+  }
   if (argc == 2 && std::string(argv[1]) == "--arcs") {
     if (!exercise("arc_right", false) || !exercise("arc_left", false) ||
         !exercise("arc_right", true)) return 1;
