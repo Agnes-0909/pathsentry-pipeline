@@ -69,7 +69,7 @@ endif()
 
 add_library(stereo_core STATIC 07_location/src/stereo.cpp 07_location/src/depth.cpp)
 target_include_directories(stereo_core PUBLIC 07_location/include)
-target_link_libraries(stereo_core PUBLIC ${OpenCV_LIBS})
+target_link_libraries(stereo_core PUBLIC ${OpenCV_LIBS} Threads::Threads)
 add_executable(stereo_replay 07_location/tools/replay.cpp)
 target_link_libraries(stereo_replay PRIVATE stereo_core)
 install(TARGETS stereo_replay DESTINATION lib/${PROJECT_NAME})
@@ -94,6 +94,10 @@ target_link_libraries(control_node c10b)
 install(DIRECTORY "${comm}/launch" DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
+  add_executable(preview_timing EXCLUDE_FROM_ALL 10_planning/tools/preview_timing.cpp)
+  ament_target_dependencies(preview_timing rclcpp std_msgs geometry_msgs)
+  target_link_libraries(preview_timing "${typesupport}")
+  target_compile_options(preview_timing PRIVATE -Wall -Wextra -Wpedantic -O0)
   add_executable(odometry_log EXCLUDE_FROM_ALL 07_location/tools/odometry_log.cpp)
   ament_target_dependencies(odometry_log rclcpp std_msgs geometry_msgs nav_msgs)
   target_link_libraries(odometry_log "${typesupport}")
@@ -133,6 +137,11 @@ if(BUILD_TESTING)
   add_test(NAME segment_replay COMMAND test_straight_replay --series
     ${CMAKE_CURRENT_SOURCE_DIR}/08_control/reports/segments_20261226.csv
     ${CMAKE_CURRENT_SOURCE_DIR}/08_control/reports/segments_20261226_status.csv)
+  add_executable(test_preview_replay "${comm}/tests/preview_replay.cpp")
+  target_link_libraries(test_preview_replay PRIVATE planning)
+  add_test(NAME preview_replay COMMAND test_preview_replay
+    ${CMAKE_CURRENT_SOURCE_DIR}/10_planning/reports/preview_timing_20261226.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml)
   add_executable(test_navigation "${comm}/tests/navigation.cpp")
   target_include_directories(test_navigation PRIVATE 11_visualization)
   target_link_libraries(test_navigation PRIVATE planning)

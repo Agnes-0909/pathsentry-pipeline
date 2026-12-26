@@ -12,8 +12,10 @@ struct Scene {
 };
 class Depth {
  public:
+  // Projection leaves all pixels not consumed by project() invalid.
+  enum class Sampling { Dense, Projection };
   explicit Depth(const Stereo& s);
-  cv::Mat compute(const cv::Mat& l, const cv::Mat& r);
+  cv::Mat compute(const cv::Mat& l, const cv::Mat& r, Sampling sampling = Sampling::Dense);
   Scene project(const cv::Mat& disparity, const std::vector<Box>& boxes) const;
 
  private:

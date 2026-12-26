@@ -6,10 +6,13 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <thread>
 
-int main() {
+int main(int argc, char** argv) {
+  const int hz = argc == 1 ? 15 : std::atoi(argv[1]);
+  if (hz != 10 && hz != 15) return 2;
   deploy::LeftVioPipeline camera(2, nullptr, true);
   if (!camera.initialize()) {
     std::cerr << camera.lastError() << '\n';
@@ -21,9 +24,9 @@ int main() {
     camera.acquireStereo(200, net, left, right);
   }
   uint64_t previous = 0, max_skew = 0;
-  // Reproduce the ROS timer consuming a 30 Hz sensor at 15 Hz.
+  // Reproduce both ROS timer settings on the same 30 Hz sensor.
   std::array<int64_t, 90> ages{};
-  const auto period = std::chrono::nanoseconds(1000000000 / 15);
+  const auto period = std::chrono::nanoseconds(1000000000 / hz);
   auto tick = std::chrono::steady_clock::now();
   for (size_t i = 0; i < ages.size(); ++i) {
     tick += period;
@@ -46,11 +49,11 @@ int main() {
   }
   std::sort(ages.begin(), ages.end());
   auto median = ages[ages.size() / 2];
-  std::cout << "90 synchronized pairs, max_skew_ns=" << max_skew
+  std::cout << hz << " Hz, 90 synchronized pairs, max_skew_ns=" << max_skew
             << " age_ms min/median/max=" << ages.front() / 1e6 << "/"
             << median / 1e6 << "/" << ages.back() / 1e6 << '\n';
-  if (median > period.count()) {
-    std::cerr << "median capture age exceeds a full ROS publication period\n";
+  if (median > 40000000) {
+    std::cerr << "median capture age exceeds 40 ms\n";
     return 1;
   }
 }

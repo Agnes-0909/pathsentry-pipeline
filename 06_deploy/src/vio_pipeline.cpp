@@ -316,10 +316,10 @@ class LeftVioPipeline::Impl {
         }
       }
       if (a == b && net.id == left.id && skew <= 1000000) {
-        // VSE produces 30 Hz into three buffers per output. A 15 Hz consumer
-        // can otherwise stay two frames behind. Drop complete triplets only,
-        // with at most two replacements, and preserve the actual VIN stamp.
-        if (drained < 2 && attempt < 9 && vinAgeNs(a) > 1000000000LL / 15) {
+        // Drain complete triplets older than a sensor period, independent of
+        // the slower ROS timer. Bound replacements by the VSE buffer count.
+        // Preserve the VIN stamp even if the last available set is still old.
+        if (drained < 3 && attempt < 9 && vinAgeNs(a) > 1000000000LL / 30) {
           net.release();
           left.release();
           right.release();

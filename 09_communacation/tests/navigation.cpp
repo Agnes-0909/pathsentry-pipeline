@@ -37,7 +37,23 @@ void stereo(const Stereo& s, const Vehicle& car) {
   cv::GaussianBlur(left, left, {5, 5}, 1.5);
   left.colRange(24, 640).copyTo(right.colRange(0, 616));
   Depth depth(s);
+  auto check_projection = [&](const cv::Mat& a, const cv::Mat& b, const cv::Mat& full) {
+    auto sparse = depth.compute(a, b, Depth::Sampling::Projection);
+    for (int y = 0; y < full.rows; ++y)
+      for (int x = 0; x < full.cols; ++x) {
+        const bool used = y % 2 && x % 2 && x >= 65 && x < 319 && y < 271;
+        require(sparse.at<float>(y, x) == (used ? full.at<float>(y, x) : -2.f),
+                "projection disparity or invalid marker changed");
+      }
+    const std::vector<Box> boxes{{7, 400, 340, 560, 490}};
+    auto expected = depth.project(full, boxes);
+    auto actual = depth.project(sparse, boxes);
+    require(expected.observed == actual.observed && expected.obstacles == actual.obstacles &&
+                expected.detections == actual.detections,
+            "projection changed obstacle cells or detection positions");
+  };
   auto d = depth.compute(left, right);
+  check_projection(left, right, d);
   auto patch = d(cv::Rect(120, 70, 100, 100));
   require(cv::countNonZero(patch > 0) > 9000 &&
           std::abs(cv::mean(patch, patch > 0)[0] - 24.) < .1, "disparity scale or coverage");
@@ -59,12 +75,14 @@ void stereo(const Stereo& s, const Vehicle& car) {
   const cv::Rect core(228, 156, 20, 16);
   left(background).copyTo(repeated(foreground));
   auto single = depth.compute(repeated, right);
+  check_projection(repeated, right, single);
   require(cv::countNonZero(single(core) > 90) < core.area() / 10,
           "one-way floor match hallucinated a near obstacle");
   // The same large disparity is valid if that surface is present in both views.
   repeated(foreground).copyTo(right(cv::Rect(324, 298, 64, 60)));
   rng.fill(repeated(background), cv::RNG::UNIFORM, 0, 255);
   auto paired = depth.compute(repeated, right);
+  check_projection(repeated, right, paired);
   require(cv::countNonZero(cv::abs(paired(core) - 120) < 2) > core.area() * .9,
           "lost valid near surface");
   auto near_scene = depth.project(paired, {});

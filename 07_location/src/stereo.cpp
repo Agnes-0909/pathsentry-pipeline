@@ -1,5 +1,6 @@
 #include "ps/stereo.hpp"
 
+#include <future>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/video/tracking.hpp>
 
@@ -190,6 +191,12 @@ Observation Odometry::update(const Mat& l, const Mat& r, double stamp) {
   const Size win(17, 17);
   TermCriteria term(TermCriteria::COUNT | TermCriteria::EPS, 16, 0.02);
   std::vector<Mat> left;
+  // Seeding the next frame only reads l, independent of temporal tracking.
+  auto seeds = std::async(std::launch::async, [l] {
+    std::vector<Point2f> corners;
+    goodFeaturesToTrack(l, corners, 420, 0.008, 12);
+    return corners;
+  });
   buildOpticalFlowPyramid(l, left, win, 2);
   if (!pixels.empty() && dt > 0 && dt <= 0.35) {
     calcOpticalFlowPyrLK(previous, left, pixels, q, ok, error, win, 2, term);
@@ -205,8 +212,7 @@ Observation Odometry::update(const Mat& l, const Mat& r, double stamp) {
   last = stamp;
   pixels.clear();
   landmarks.clear();
-  std::vector<Point2f> corners;
-  goodFeaturesToTrack(l, corners, 420, 0.008, 12);
+  auto corners = seeds.get();
   p.clear();
   q.clear();
   for (auto pt : corners) {

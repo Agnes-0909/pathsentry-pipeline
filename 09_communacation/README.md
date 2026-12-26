@@ -8,8 +8,8 @@ X5 需要 OpenCV 开发库（core、imgproc、imgcodecs、calib3d、video）和 
 
 | 命令 | 动作 |
 |---|---|
-| `make test` | 构建、安装和八项 CTest，使用合成图和虚拟串口 |
-| `./build/test_stereo_sync` | X5 专项检查。构建后单独运行，仅打开双目，预热后以 15 Hz 连续检查 90 对原始时间戳、网络帧一致性和取图延迟 |
+| `make test` | 构建、安装并运行 CTest，使用合成图、虚拟串口及历史数据回放 |
+| `./build/test_stereo_sync 15` 或 `./build/test_stereo_sync 10` | X5 专项检查。仅打开双目，每档预热后连续检查 90 对原始时间戳、网络帧一致性和取图延迟 |
 | `make check-stereo` | 再跑真实双目、H2、VO、融合和规划，不要求串口 |
 | `make check-feedback` | 同上，域 0 只订阅现有服务的 `/c10b/velocity`，额外检查轮速覆盖率 |
 | `make stereo` | 域 73 启动双目预览，可订阅 `/pathsentry/control/velocity` |
@@ -95,7 +95,7 @@ ros2 topic echo /pathsentry/control/status --once
 
 | 话题或服务 | 消息 | 发布者 → 订阅者 |
 |---|---|---|
-| `camera/frame` | [CameraFrame](msg/CameraFrame.msg) | left_camera → h2_inference，15 Hz |
+| `camera/frame` | [CameraFrame](msg/CameraFrame.msg) | left_camera → h2_inference，单目 15 Hz，双目可选 10 或 15 Hz |
 | `perception/result` | [Perception](msg/Perception.msg) | h2_inference → location_mock，一帧一条 |
 | `location/state` | [Location](msg/Location.msg) | location_mock → c10b_control，见[定位协议](../07_location/README.md) |
 | `control/request` | geometry_msgs/msg/TwistStamped | 外部指令源 → c10b_control |

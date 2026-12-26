@@ -1,5 +1,6 @@
 <launch>
   <arg name="velocity" default="control/velocity" description="Read-only C10B feedback topic"/>
+  <arg name="stereo_hz" default="15" description="Stereo and H2 input rate (10 or 15 Hz)"/>
   <group>
     <push-ros-namespace namespace="pathsentry"/>
     <node pkg="pathsentry" exec="fusion_node" output="screen" on_exit="shutdown">
@@ -9,6 +10,7 @@
     <node pkg="pathsentry" exec="visual_node" output="screen" on_exit="shutdown"/>
     <node pkg="pathsentry" exec="perception_node" output="screen" on_exit="shutdown">
       <param name="stereo" value="true"/>
+      <param name="stereo_hz" value="$(var stereo_hz)"/>
     </node>
   </group>
 </launch>

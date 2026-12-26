@@ -11,7 +11,17 @@
 |---|---|
 | `/pathsentry/planning/path` | nav_msgs/Path，当前候选轨迹，停止时清空 |
 | `/pathsentry/planning/status` | std_msgs/String，mock_preview、blocked、localization_unavailable、tracking_lost、depth_unknown、invalid_obstacle、stale 或 timeout |
-| `/pathsentry/planning/preview` | geometry_msgs/TwistStamped，车体速度预览。无效时发零，活动预览超过 350 ms 未更新也会归零 |
+| `/pathsentry/planning/preview` | geometry_msgs/TwistStamped，车体速度预览。无效时归零。活动预览每 40 ms 检查一次，输出间隔或上一帧采集至今的时间超过 350 ms 都会归零 |
+
+## 预览延迟和纠偏回放
+
+视觉节点并行执行双目深度与视觉里程计，当前帧角点提取和前后帧跟踪也可并行。深度匹配仍使用整幅图。在线路径只在投影会读取的格点执行匹配校验，沿极线回查时仍搜索全部候选，未检查的格点统一无效。离线 `Depth::compute` 默认保留稠密结果。
+
+在 X5 工程根目录构建只读工具 `cmake --build build --target preview_timing -j1`。启动双目预览后，在已加载同一 ROS 环境及域的终端运行 `./build/preview_timing 60`。收到首条规划状态后预热 3 秒，再统计 60 秒。工具只订阅 ROS 消息，不打开串口。可追加一个 CSV 路径导出连续有效预览的采集与到达时间。若收到停止状态或相邻有效预览之间上一帧已过期，导出失败。
+
+重点对比 `moving_preview`（本帧采集至非零预览到达）、`output_gap`（相邻非零预览的接收间隔）和 `previous_age`（下一条非零预览到达时上一帧的年龄）。若场景中发生受阻等正常停车，前后两条非零预览可能跨越停车时段，需结合 `planning/status` 判断原因。
+
+[X5 延迟对照与模拟纠偏结果](reports/preview_timing_20261226.md)包含所用时序。`make test` 中的 `preview_replay` 在模拟中按实测时间先采集位姿、再应用对应的预览，检查直行、两侧纠偏及绕障回线。
 
 **运行边界**　所有结果仅供预览。未知栅格、视野外、悬空或低矮物体、纹理缺失、反光和动态目标都可能导致遗漏。当前可行性仅针对已观测的离散障碍点。启动文件没有控制命令桥或使能步骤，不能据此在实车上自主行驶。实车试验前仍需核对安装对中、偏航和横滚、改装外廓、轮速比例和方向、转向能力、制动距离、绕行净空及独立急停。
 

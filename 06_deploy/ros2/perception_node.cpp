@@ -56,6 +56,8 @@ class Camera : public rclcpp::Node {
  public:
   explicit Camera(const rclcpp::NodeOptions &options) : Node("left_camera", options) {
     const bool stereo = declare_parameter<bool>("stereo", false);
+    const int hz = stereo ? declare_parameter<int>("stereo_hz", 15) : 15;
+    if (hz != 10 && hz != 15) throw std::invalid_argument("stereo_hz must be 10 or 15");
     const int host = declare_parameter<int>("host", stereo ? 2 : 0);
     if (host < 0 || host > 3) throw std::invalid_argument("invalid camera host");
     if (stereo) pairs_ = create_publisher<StereoPair>("camera/stereo", latest());
@@ -70,9 +72,9 @@ class Camera : public rclcpp::Node {
         vio_->acquire(200, warmup);
     }
     output_ = create_publisher<FrameTopic>(camera, latest());
-    timer_ = create_wall_timer(std::chrono::nanoseconds(1000000000 / 15),
+    timer_ = create_wall_timer(std::chrono::nanoseconds(1000000000 / hz),
                                [this] { capture(); });
-    RCLCPP_INFO(get_logger(), "SC132GS host=%d, 15 Hz", host);
+    RCLCPP_INFO(get_logger(), "SC132GS host=%d, %d Hz", host, hz);
   }
 
  private:
