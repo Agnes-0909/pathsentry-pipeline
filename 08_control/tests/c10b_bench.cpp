@@ -20,6 +20,7 @@
 #include "return_window.hpp"
 #include "distance_guard.hpp"
 #include "inspection_gate.hpp"
+#include "trial_trace.hpp"
 
 namespace {
 using namespace std::chrono_literals;
@@ -72,9 +73,15 @@ State read_state(const std::string& text, bool sim) {
           bit("ready"), bit("stopped"), bit("enabled"), str("owner"), str("reason")};
 }
 
+bool inspection_profile(const std::string& name) {
+  return name=="idle" || name=="route" || name=="watch";
+}
+
 int run(bool sim, const std::string& profile, bool inspect) {
-  require(!inspect || (!sim && (profile == "idle" || profile == "route")), "invalid inspection");
-  const bool distance = profile == "distance" || profile == "distance_check" || (inspect && profile == "route");
+  require(!inspect || (!sim && inspection_profile(profile)), "invalid inspection");
+  const bool watch = inspect && profile == "watch";
+  const bool distance = profile == "distance" || profile == "distance_check" ||
+                        (inspect && profile == "route") || watch;
   const bool correction = distance || profile == "correction" || profile == "correction_check";
   const bool passive = inspect || profile == "distance_check" || profile == "off" || profile == "arc_check" || profile == "correction_check";
   const std::string ns = distance ? "/pathsentry/distance/" : correction ? "/pathsentry/return60/" : "/pathsentry/";
@@ -84,6 +91,9 @@ int run(bool sim, const std::string& profile, bool inspect) {
   const bool bounded = correction || profile == "straight" || continuous || direction;
   const double duration = distance ? 55.0 : correction ? 8.5 : direction ? 3.0 : continuous ? 4.0 : 1.60;
   const double stop_distance = distance ? 3.70 : correction ? .56 : direction ? .18 : continuous ? .27 : .10;
+  TrialTrace trace(std::cout,distance);
+  auto& log=trace.out();
+  LoopTimes times;
   auto node = rclcpp::Node::make_shared(inspect ? "distance_inspect" : "c10b_bench");
   InspectionGate inspection;
   rclcpp::executors::SingleThreadedExecutor exec;
@@ -140,9 +150,9 @@ int run(bool sim, const std::string& profile, bool inspect) {
             unknown_frame=m.source_frame;
           }
           if(distance && (clouds%3==0 || !m.observed)) {
-            std::cout<<"scan "<<stamp<<' '<<m.source_frame<<' '<<m.observed;
-            for(const auto& q:m.points)std::cout<<' '<<q.x<<' '<<q.y;
-            std::cout<<'\n';
+            log<<"scan "<<stamp<<' '<<m.source_frame<<' '<<m.observed;
+            for(const auto& q:m.points)log<<' '<<q.x<<' '<<q.y;
+            log<<'\n';
           }
           ++clouds;
         });
@@ -226,7 +236,7 @@ int run(bool sim, const std::string& profile, bool inspect) {
     require(next.age >= 0 && next.age < 140 && std::abs(next.v) <= .18 &&
             std::abs(next.w) <= 1.5 && next.lateral == 0, "abnormal feedback");
     if (start && next.frame > s.frame)
-      std::cout << "sample " << (next.stamp - start) << ' ' << next.frame << ' ' << next.v
+      log << "sample " << (next.stamp - start) << ' ' << next.frame << ' ' << next.v
                 << ' ' << next.w << ' ' << next.armed << ' ' << next.stopped << ' '
                 << next.reason << ' ' << next.age << '\n';
     s = next;
@@ -247,8 +257,13 @@ int run(bool sim, const std::string& profile, bool inspect) {
     if (!inspect) require(s.enabled != passive, "motor switch");
   };
   auto pump = [&] {
+    const auto begin=Clock::now();
+    times.tick(begin);
     exec.spin_some();
+    const auto after_spin=Clock::now();
+    LoopTimes::record(times.spin,begin,after_spin);
     check();
+    LoopTimes::record(times.status,after_spin);
     std::this_thread::sleep_for(2ms);
   };
   auto until = Clock::now() + 4s;
@@ -268,7 +283,7 @@ int run(bool sim, const std::string& profile, bool inspect) {
     // C10B may be discovered before the camera participants. Only wait
     // while disarmed, with zero target, stationary and an unchanged switch.
     auto diagnostic = [&](const char* phase) {
-      std::cout << phase << " depth_frames=" << clouds << " depth_sources="
+      log << phase << " depth_frames=" << clouds << " depth_sources="
                 << cloud->get_publisher_count() << " pose_frames=" << paired_frames
                 << " preview_frames=" << clear_frames << " veto=" << veto
                 << " depth_window_ms=" << (depth_window.last_arrival-depth_window.first_arrival)*1e-6
@@ -286,24 +301,47 @@ int run(bool sim, const std::string& profile, bool inspect) {
               s.stopped && (passive || s.ready), "idle state changed during discovery");
     }
     diagnostic(distance ? "distance_check" : correction ? "correction_check" : "arc_check");
-    if(distance)std::cout<<"route_frames="<<guard.count<<" route_fault="<<guard.fault
+    if(distance)log<<"route_frames="<<guard.count<<" route_fault="<<guard.fault
                          <<" route_peak_ms="<<guard.valid.worst_age*1.e-6
                          <<" depth_pose_status_path_command="<<guard.have_depth<<guard.have_pose
                          <<guard.have_status<<guard.have_path<<guard.have_command<<'\n';
     if (correction)
-      std::cout << "matched=" << line.count << " peak_ms=" << line.paired.worst_age*1.e-6
+      log << "matched=" << line.count << " peak_ms=" << line.paired.worst_age*1.e-6
                 << " origin=" << line.current.x << ',' << line.current.y << ',' << line.current.yaw
                 << '\n';
   }
-  if(distance && (veto || !guard.ready(node->now().nanoseconds())))
+  if(distance && (veto || !guard.ready(node->now().nanoseconds()))) {
+    trace.finish();
     distance_fault(node->now().nanoseconds());
+  }
   check_preview();
   if (passive) {
+    if (watch) {
+      // Same continuous gate as the drive client, without endpoints that send commands.
+      times={};
+      const auto deadline=Clock::now()+55s;
+      try {
+        while (Clock::now()<deadline) {
+          pump();
+          const auto t=Clock::now();
+          check_preview();
+          LoopTimes::record(times.preview,t);
+        }
+      } catch (...) {
+        times.report(log);
+        trace.finish();
+        distance_fault(node->now().nanoseconds());
+        throw;
+      }
+      times.report(log);
+      log << "watch seconds=55 matched=" << line.count << " route_frames=" << guard.count
+          << " route_peak_ms=" << guard.valid.worst_age*1.e-6 << '\n';
+    }
     if (inspect)
-      std::cout << "PASS INSPECT " << profile << " switch=" << (s.enabled ? "ON" : "OFF");
+      log << "PASS INSPECT " << profile << " switch=" << (s.enabled ? "ON" : "OFF");
     else
-      std::cout << "PASS OFF";
-    std::cout << " frames=" << first << ".." << s.frame << " rejected=" << s.rejected << '\n';
+      log << "PASS OFF";
+    log << " frames=" << first << ".." << s.frame << " rejected=" << s.rejected << '\n';
     return 0;
   }
   Twist cmd;
@@ -325,6 +363,7 @@ int run(bool sim, const std::string& profile, bool inspect) {
     while (!s.armed && Clock::now() < until) pump();
     require(s.armed && s.owner == "ros" && s.zero(), "arm not confirmed");
     if (monitor_arc) check_preview();
+    times={};
     start = seconds();
     auto next = start;
     double last = 0, travel = 0;
@@ -339,7 +378,9 @@ int run(bool sim, const std::string& profile, bool inspect) {
       // Stop immediately on the matching terminal pose even if the zero
       // preview has already arrived. Only a settled pose can confirm success.
       if(distance && line.current.x>=DistanceGuard::target-.030)break;
+      const auto before_preview=Clock::now();
       check_preview();
+      LoopTimes::record(times.preview,before_preview);
       require(s.armed && s.owner == "ros" && s.v >= -.02, "motion interrupted");
       if (s.stamp > start + .15) {
         while (!sent.empty() && sent.front().first < s.stamp-.16) sent.pop_front();
@@ -386,21 +427,24 @@ int run(bool sim, const std::string& profile, bool inspect) {
           cmd.angular.z=distance ? guard.command(cmd.angular.z) : line.command(travel,cmd.angular.z);
           require(std::isfinite(cmd.angular.z) && std::abs(cmd.angular.z)<=.15,"turn bound");
           sent.emplace_back(now,cmd.angular.z);
-          std::cout << "steer " << now-start << ' ' << line.paired.last << ' '
+          log << "steer " << now-start << ' ' << line.paired.last << ' '
                     << p.x << ' ' << p.y << ' ' << p.yaw << ' ' << cmd.angular.z
                     << ' ' << (distance ? guard.valid.last : int64_t(line.returning)) << '\n';
         }
         if ((direction || correction) && !last)
-          std::cout << "first_command_ns " << node->now().nanoseconds() << '\n';
+          log << "first_command_ns " << node->now().nanoseconds() << '\n';
+        const auto before_send=Clock::now();
         pub->publish(cmd);
+        LoopTimes::record(times.publish,before_send);
         last = now;
         next = now + .05;
       }
     }
+    if(distance) times.report(log);
     const bool moved = moving >= 3 && s.v > .02;
     const bool timeout = profile == "timeout";
     const double event = timeout ? last : seconds();
-    if (direction || correction) std::cout << "stop_request_ns " << node->now().nanoseconds() << '\n';
+    if (direction || correction) log << "stop_request_ns " << node->now().nanoseconds() << '\n';
     if (!timeout) request_stop();
     while (s.armed && seconds() < event + .45) pump();
     require(!s.armed && s.owner == "idle" && !s.target && !s.turn &&
@@ -421,17 +465,17 @@ int run(bool sim, const std::string& profile, bool inspect) {
         require(moved, "no sustained motion");
         if(distance){
           const auto& p=line.current;
-          std::cout<<"terminal x="<<p.x<<" y="<<p.y<<" yaw="<<p.yaw<<" route_frames="
+          log<<"terminal x="<<p.x<<" y="<<p.y<<" yaw="<<p.yaw<<" route_frames="
                    <<guard.count<<" peak_ms="<<guard.valid.worst_age*1.e-6<<'\n';
           require(DistanceGuard::at_goal(p) && travel<stop_distance && event-start<duration &&
                   line.ready(node->now().nanoseconds()) && !depth_window.failed,
                   "stopped outside target or measurement lost");
         }
         if (bounded)
-          std::cout << profile << " request_s=" << event - start << " raw_m_at_stop=" << travel
+          log << profile << " request_s=" << event - start << " raw_m_at_stop=" << travel
                     << " cause=" << (travel >= stop_distance ? "distance" :
                                       distance ? "goal" : correction && line.current.x>=.57 ? "pose" : "time") << '\n';
-        std::cout << "PASS " << profile << " disarm_ms=" << 1000 * disarm
+        log << "PASS " << profile << " disarm_ms=" << 1000 * disarm
                   << " stable_zero_start_ms=" << 1000 * (zero_since - event)
                   << " zero_samples=" << zeros << " rejected=" << s.rejected << '\n';
         return 0;
@@ -445,13 +489,15 @@ int run(bool sim, const std::string& profile, bool inspect) {
     try { pub->publish(Twist{}); } catch (...) {}
     bool acknowledged = false;
     try { request_stop(); acknowledged = true; } catch (...) {}
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        Clock::now() - aborted).count();
     if (distance) {
+      times.report(log);
+      trace.finish();  // Only after the zero command and stop service attempt.
       std::cerr << "abort_request_ns " << abort_ns << '\n';
       distance_fault(abort_ns);
     }
     if (monitor_arc) {
-      const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-          Clock::now() - aborted).count();
       std::cerr << "abort stop_ack=" << acknowledged << " elapsed_ms=" << elapsed
                 << " depth_peak_ms=" << depth_window.worst_age*1e-6 << '\n';
     }
@@ -465,7 +511,7 @@ int main(int argc, char** argv) {
   const bool sim = mode == "--pty";
   const bool stand = profile == "off" || profile == "stop" || profile == "timeout" ||
                      profile == "positive" || profile == "negative";
-  const bool inspect = mode == "--inspect-distance" && (profile == "idle" || profile == "route");
+  const bool inspect = mode == "--inspect-distance" && inspection_profile(profile);
   const bool allowed = inspect || (stand && (sim || mode == "--attended-stand")) ||
                        ((profile == "distance" || profile == "distance_check") &&
                         (sim || mode == "--attended-distance")) ||

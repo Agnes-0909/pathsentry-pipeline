@@ -62,3 +62,5 @@ ros2 launch pathsentry distance.launch.xml target_distance_m:=3.0
 [3 米实车记录与采样回放](reports/distance3_20261226/README.md)包括起步前规划和实车轨迹。小车自主向左绕行，后轴前移约 1.12 m 时提前停车，未完成实车回线验收。
 
 [新场地 3 米右绕复测](reports/distance3_20261226b/README.md)包含启动期订阅修复、第 11048 帧停车原因和占用栅格敏感性实验。[规划优化与 X5 回归结果](reports/distance_planner_20261226.md)记录了同一批数据下的前后对比。
+
+[右绕实车超时停车与只读验证](reports/distance3_20261226e/README.md)记录了前移约 29.5 cm 时发生的指令超时、客户端日志改动和 X5 上 55 秒静止检查。

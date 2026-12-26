@@ -1,0 +1,26 @@
+PASS INSPECT idle switch=ON frames=388769..388779 rejected=0
+seconds=25 moving=370 late_intervals=0 tracking=370 paired=370
+preview=370
+stage,count,p50_ms,p95_ms,p99_ms,max_ms
+camera,375,29.1864,30.5324,33.0115,41.3687
+camera_to_cloud,369,63.4376,77.4962,93.6222,98.0431
+capture_gap,369,66.6671,66.6976,133.307,133.379
+cloud,370,92.478,107.26,125.751,128.945
+cloud_minus_pose,370,0.736166,1.13971,1.59775,2.44529
+h2,375,70.9548,73.207,78.2749,92.5837
+moving_preview,370,93.0191,107.91,126.245,130.188
+output_gap,369,66.5392,73.0752,118.34,128.193
+pose,370,91.6793,106.538,125.189,128.76
+previous_age,369,159.783,185.792,225.441,229.06
+visual,370,91.2979,106.147,124.527,127.581
+idle_check depth_frames=9 depth_sources=1 pose_frames=0 preview_frames=0 veto=0 depth_window_ms=518.249 peak_depth_age_ms=169.723
+distance_check depth_frames=57 depth_sources=1 pose_frames=18 preview_frames=18 veto=0 depth_window_ms=3718.57 peak_depth_age_ms=169.723
+route_frames=17 route_fault=0 route_peak_ms=161.803 depth_pose_status_path_command=11111
+matched=17 peak_ms=161.797 origin=0,0,0
+PASS INSPECT route switch=ON frames=389381..389449 rejected=0
+[planner_node-2] [INFO] [1798296091.125064749] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=29 occupied=169 path=132 peak_y=-0.450
+[planner_node-2] [INFO] [1798296093.125416664] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.060,-0.002,-0.066 seen=18 occupied=192 path=130 peak_y=-0.450
+[planner_node-2] [INFO] [1798296095.189600142] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.212,-0.027,-0.242 seen=21 occupied=231 path=123 peak_y=-0.450
+[planner_node-2] [INFO] [1798296097.214861324] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.295,-0.053,-0.335 seen=25 occupied=239 path=120 peak_y=-0.450
+[planner_node-2] [INFO] [1798296099.273406931] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.295,-0.053,-0.335 seen=25 occupied=240 path=120 peak_y=-0.450
+PASS INSPECT idle switch=ON frames=393225..393235 rejected=0

@@ -1,0 +1,22 @@
+[planner_node-2] [INFO] [1798294986.206909362] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=39 occupied=72 path=132 peak_y=-0.450
+[planner_node-2] [WARN] [1798294987.148070919] [pathsentry.distance.planning_preview]: distance_hold stamp_ns=1798294987046358085 reason=blocked
+[planner_node-2] [INFO] [1798294988.209645197] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=37 occupied=172 path=0 peak_y=0.000
+[planner_node-2] [INFO] [1798295246.940971746] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=29 occupied=306 path=0 peak_y=0.000
+[planner_node-2] [INFO] [1798295248.945984782] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=32 occupied=306 path=0 peak_y=0.000
+[planner_node-2] [INFO] [1798295269.341902182] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=34 occupied=307 path=0 peak_y=0.000
+[planner_node-2] [INFO] [1798295475.009702170] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=29 occupied=309 path=0 peak_y=0.000
+[INFO] [1798295241.816732829] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=35 occupied=28 path=132 peak_y=-0.450
+[INFO] [1798295243.869662536] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=34 occupied=52 path=132 peak_y=-0.450
+[INFO] [1798295245.872129283] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=30 occupied=55 path=132 peak_y=-0.450
+[INFO] [1798295247.936353603] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=33 occupied=56 path=132 peak_y=-0.450
+[INFO] [1798295249.939451848] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=31 occupied=59 path=132 peak_y=-0.450
+[INFO] [1798295252.007408914] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=31 occupied=60 path=132 peak_y=-0.450
+[INFO] [1798295254.069003776] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=32 occupied=61 path=132 peak_y=-0.450
+[INFO] [1798295256.139018422] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=31 occupied=61 path=132 peak_y=-0.450
+[INFO] [1798295258.144024995] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=35 occupied=61 path=132 peak_y=-0.450
+[INFO] [1798295260.208857519] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=35 occupied=64 path=132 peak_y=-0.450
+[INFO] [1798295262.268498587] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=34 occupied=64 path=132 peak_y=-0.450
+[INFO] [1798295264.271610452] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=31 occupied=65 path=132 peak_y=-0.450
+[INFO] [1798295266.341352011] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=35 occupied=66 path=132 peak_y=-0.450
+[INFO] [1798295268.401253368] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=30 occupied=66 path=132 peak_y=-0.450
+[INFO] [1798295270.403041065] [pathsentry.distance.comparison_only]: distance goal=3.00 pose=0.000,0.000,0.000 seen=32 occupied=67 path=132 peak_y=-0.450

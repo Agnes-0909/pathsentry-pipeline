@@ -1,0 +1,21 @@
+line=195 end=24485 buffer=4096 pending=4005
+line=196 end=24576 buffer=4096 pending=4096
+line=197 end=25005 buffer=4096 pending=429
+line=198 end=25054 buffer=4096 pending=478
+write(1, "scan 179829608983513"..., 4096) = 4096 <0.000084>
+write(1, "918672 1.90056 0.847"..., 4096) = 4096 <0.000052>
+write(1, "-1.14606 1.3431 -1.1"..., 4096) = 4096 <0.000047>
+write(1, "06527 1.0783 0.18277"..., 4096) = 4096 <0.000044>
+write(1, "mple 2.29488 392772 "..., 4096) = 4096 <0.000114>
+write(2, "line=195 end=24485 b"..., 44) = 44 <0.000062>
+write(2, "line=196 end=24576 b"..., 44) = 44 <0.000035>
+write(1, "e 3.24488 392790 0.0"..., 4096) = 4096 <0.000048>
+write(2, "line=197 end=25005 b"..., 43) = 43 <0.000034>
+write(2, "line=198 end=25054 b"..., 43) = 43 <0.000034>
+write(1, "scan 179829609583512"..., 861) = 861 <0.000046>
++++ exited with 0 +++
+
+PASS bytes=305256 capture_ms=0.083708 writes_during_capture=0 drain_ms=902.37
+1/2 Test #8: trial_trace ......................   Passed    0.92 sec
+2/2 Test #9: inspection_gate ..................   Passed    0.01 sec
+100% tests passed, 0 tests failed out of 2
