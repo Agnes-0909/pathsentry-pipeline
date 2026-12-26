@@ -18,7 +18,7 @@ using Twist = geometry_msgs::msg::TwistStamped;
 class Localization : public rclcpp::Node {
   Vehicle vehicle{calibration("camera_to_base")};
   Wheels wheel;
-  Fusion fused;
+  Fusion fused{vehicle.radius};
   Pose visual_pose;
   double last = 0;
   uint64_t previous_frame = 0;
@@ -57,7 +57,17 @@ class Localization : public rclcpp::Node {
       }
     }
     auto delta = wheel.between(last, t);
+    auto before = fused.consistency.fault();
     bool valid = fused.update(dt, delta, vision, v.reprojection_px, wheel.stationary(t));
+    auto fault = fused.consistency.fault();
+    if (fault != before)
+      RCLCPP_WARN(get_logger(), "Wheel input excluded until restart: %s. Visual preview only.",
+                  fault == WheelConsistency::zero_conflict ? "zero wheel speed during visual motion"
+                                                         : "inconsistent Ackermann curvature");
+    if (fault != WheelConsistency::none) {
+      delta.reset();
+      continuous = false;
+    }
     if (last > 0 && !valid) continuous = false;
     last = t;
     previous_frame = v.source.frame_number;

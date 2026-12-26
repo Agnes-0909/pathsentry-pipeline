@@ -104,7 +104,47 @@ void preview_test() {
   std::cout << "ROS preview straight, bypass, timeout, unknown, blocked, tracking loss, stale OK"
             << std::endl;
 }
+void wheel_conflict_test() {
+  const auto ns = "/wheel_conflict_" + std::to_string(getpid());
+  auto node = std::make_shared<rclcpp::Node>("injector", ns);
+  auto speeds = node->create_publisher<Twist>(ps::velocity, ps::latest());
+  auto motion = node->create_publisher<Visual>("location/visual", ps::latest());
+  bool saw_wheel = false, excluded = false, continued = false;
+  auto observer = node->create_subscription<Location>(ps::location, ps::latest(),
+      [&](const Location& m) {
+        check(m.is_mock && !m.valid, "conflict enabled control");
+        if (m.wheel_available) {
+          check(!excluded, "excluded wheels re-entered fusion");
+          saw_wheel = true;
+        } else if (saw_wheel && m.tracking && m.pose.pose.position.x > .04) {
+          excluded = true;
+          continued = m.pose.pose.position.x > .12;
+        }
+      });
+  Process process("fusion_node", ns, "", {"-r", "/tf:=" + ns + "/tf"});
+  uint64_t frame = 0;
+  auto next = Clock::now();
+  wait_for(node, [&] { return continued; }, [&] {
+    if (!speeds->get_subscription_count() || !motion->get_subscription_count() ||
+        !observer->get_publisher_count() || Clock::now() < next) return;
+    next = Clock::now() + 50ms;
+    Twist v;
+    v.header.frame_id = "base_link";
+    v.header.stamp = node->now();
+    speeds->publish(v);
+    Visual m;
+    m.source.header.stamp = v.header.stamp;
+    m.previous_frame = frame;
+    m.source.frame_number = ++frame;
+    m.delta = ps::message({frame < 8 ? 0. : .006, 0, 0});
+    m.tracking = true;
+    motion->publish(m);
+  }, "visual preview after sustained zero-wheel conflict", 9s);
+  check(node->count_publishers(ps::request) == 0, "unexpected command publisher");
+  process.stop_cleanly();
+}
 void test(const std::string& mode) {
+  if (mode == "wheel_conflict") return wheel_conflict_test();
   if (mode == "preview") return preview_test();
   bool sim = mode == "sim", c10b = mode == "c10b";
   check(sim || c10b || mode == "x5", "expected sim, x5 or c10b");

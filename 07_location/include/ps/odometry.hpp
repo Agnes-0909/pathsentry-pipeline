@@ -74,10 +74,69 @@ class Wheels {
 using Matrix = cv::Matx33d;
 inline Matrix diag(double x, double y, double z) { return Matrix(x, 0, 0, 0, y, 0, 0, 0, z); }
 
+// A healthy serial stream alone does not establish that the wheels are observable.
+// Latch contradictions for this trajectory. Reacquiring a sensor cannot repair
+// displacement already missed. Continue to expose raw wheel odometry separately.
+class WheelConsistency {
+ public:
+  enum Fault { none, zero_conflict, impossible_turn };
+
+  explicit WheelConsistency(double min_radius) : radius(min_radius) {
+    if (!(radius > 0 && std::isfinite(radius))) throw std::invalid_argument("invalid turn radius");
+  }
+  Fault fault() const { return problem; }
+  void observe(double dt, std::optional<Pose> wheel, std::optional<Pose> vision) {
+    if (problem != none) return;
+    if (!wheel || !(dt > 0 && dt <= .35)) {
+      samples.clear();
+      span = 0;
+      return;
+    }
+    samples.push_back({dt, *wheel, vision});
+    span += dt;
+    while (span > .60 || samples.size() > 64) {
+      span -= samples.front().dt;
+      samples.pop_front();
+    }
+    if (span < .35 || samples.size() < 3) return;
+    double travel = 0, turn = 0, rotation = 0, visual_x = 0;
+    size_t forward = 0, backward = 0, turning = 0;
+    bool continuous = true;
+    for (const auto& s : samples) {
+      travel += std::hypot(s.wheel.x, s.wheel.y);
+      turn += s.wheel.yaw;
+      rotation += std::abs(s.wheel.yaw);
+      turning += std::abs(s.wheel.yaw) > .008;
+      if (!s.vision) {
+        continuous = false;
+        continue;
+      }
+      visual_x += s.vision->x;
+      forward += s.vision->x > .002;
+      backward += s.vision->x < -.002;
+    }
+    // The physical curvature bound has an angular allowance for encoder
+    // quantisation. Do not diagnose a single noisy speed or VO sample.
+    if (turning >= 3 && std::abs(turn) > travel / radius + .10)
+      problem = impossible_turn;
+    else if (continuous && travel < .001 && rotation < .008 &&
+             ((forward >= 3 && visual_x > .025) || (backward >= 3 && visual_x < -.025)))
+      problem = zero_conflict;
+  }
+
+ private:
+  struct Sample { double dt; Pose wheel; std::optional<Pose> vision; };
+  std::deque<Sample> samples;
+  double radius, span = 0;
+  Fault problem = none;
+};
+
 // Relative-motion EKF: wheel increment is the prior. Condition on independent
 // visual motion in the same interval, then propagate global SE(2) uncertainty.
 // A relative observation cannot remove uncertainty accumulated before that interval.
 struct Fusion {
+  explicit Fusion(double radius = .35) : consistency(radius) {}
+  WheelConsistency consistency;
   Pose pose;
   Speed speed;
   Matrix covariance = Matrix::zeros();
@@ -86,6 +145,8 @@ struct Fusion {
               bool stationary = false) {
     rejected = false;
     speed = {};
+    consistency.observe(dt, wheel, vision);
+    if (consistency.fault() != WheelConsistency::none) wheel.reset();
     if (!(dt > 0 && dt <= 0.35) || (!wheel && !vision)) return false;
     Pose step = wheel ? *wheel : *vision;
     double ds = hypot(step.x, step.y);
