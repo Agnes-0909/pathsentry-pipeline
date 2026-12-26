@@ -1,4 +1,5 @@
-// Attended, wheels-off-ground test only. No autonomous input or serial access.
+// Attended manual pulses only. No autonomous input or serial access.
+// Floor mode requires physical containment and an operator at the power cutoff.
 #include <geometry_msgs/msg/twist.hpp>
 #include <rapidjson/document.h>
 #include <rclcpp/rclcpp.hpp>
@@ -66,6 +67,7 @@ State read_state(const std::string& text, bool sim) {
 
 int run(bool sim, const std::string& profile) {
   const bool passive = profile == "off";
+  const bool straight = profile == "straight";
   auto node = rclcpp::Node::make_shared("c10b_bench");
   rclcpp::executors::SingleThreadedExecutor exec;
   exec.add_node(node);
@@ -135,7 +137,8 @@ int run(bool sim, const std::string& profile) {
     require(s.armed && s.owner == "ros" && s.zero(), "arm not confirmed");
     start = seconds();
     auto next = start;
-    double last = 0;
+    double last = 0, travel = 0;
+    double observed_at = start, previous_speed = 0;
     int moving = 0;
     int64_t seen = s.frame;
     // One fixed, short forward pulse. No retry or automatic re-arm.
@@ -145,8 +148,18 @@ int run(bool sim, const std::string& profile) {
       if (s.stamp > start + .15)
         require(s.target == cmd.linear.x && s.turn == cmd.angular.z, "unexpected target");
       if (s.frame > seen && s.v > .02) ++moving;
+      if (straight && s.frame > seen) {
+        require(s.stamp >= observed_at && s.stamp - observed_at < .16 &&
+                s.v >= 0 && s.v <= .15 && std::abs(s.w) <= .85, "straight feedback bounds");
+        travel += .5 * (s.v + previous_speed) * (s.stamp - observed_at);
+        observed_at = s.stamp;
+        previous_speed = s.v;
+        // An additional early stop, never a substitute for the timed limit or manual cutoff.
+        if (travel >= .10) break;
+      }
       seen = s.frame;
       const auto now = seconds();
+      if (straight && now - start > 1.) require(moving >= 2, "no wheel response");
       require(!last || now - last < .12, "scheduler stall");
       if (now >= next && now < start + 1.60) {
         pub->publish(cmd);
@@ -154,7 +167,7 @@ int run(bool sim, const std::string& profile) {
         next = now + .05;
       }
     }
-    require(moving >= 3 && s.v > .02, "no sustained motion");
+    const bool moved = moving >= 3 && s.v > .02;
     const bool timeout = profile == "timeout";
     const double event = timeout ? last : seconds();
     if (!timeout) request_stop();
@@ -174,6 +187,9 @@ int run(bool sim, const std::string& profile) {
       if (!s.zero()) zeros = 0;
       else if (++zeros == 1) zero_since = s.stamp;
       if (s.stopped && zeros >= 12 && s.stamp - event >= 1.4) {
+        require(moved, "no sustained motion");
+        if (straight)
+          std::cout << "straight request_s=" << event - start << " raw_m_at_stop=" << travel << '\n';
         std::cout << "PASS " << profile << " disarm_ms=" << 1000 * disarm
                   << " stable_zero_start_ms=" << 1000 * (zero_since - event)
                   << " zero_samples=" << zeros << " rejected=" << s.rejected << '\n';
@@ -192,10 +208,12 @@ int run(bool sim, const std::string& profile) {
 int main(int argc, char** argv) {
   const std::string mode = argc == 3 ? argv[1] : "", profile = argc == 3 ? argv[2] : "";
   const bool sim = mode == "--pty";
-  if ((!sim && mode != "--attended-stand") || env("ROS_LOCALHOST_ONLY") != "1" ||
-      env("ROS_DOMAIN_ID") != (sim ? "83" : "0") ||
-      (profile != "off" && profile != "stop" && profile != "timeout" &&
-       profile != "positive" && profile != "negative")) return 1;
+  const bool stand = profile == "off" || profile == "stop" || profile == "timeout" ||
+                     profile == "positive" || profile == "negative";
+  const bool allowed = (stand && (sim || mode == "--attended-stand")) ||
+                       (profile == "straight" && (sim || mode == "--attended-contained"));
+  if (!allowed || env("ROS_LOCALHOST_ONLY") != "1" ||
+      env("ROS_DOMAIN_ID") != (sim ? "83" : "0")) return 1;
   rclcpp::init(0, nullptr);
   int code = 2;
   try { code = run(sim, profile); }

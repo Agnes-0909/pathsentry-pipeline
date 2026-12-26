@@ -24,7 +24,7 @@ struct Child {
     }
   }
 };
-bool exercise(const std::string& profile, bool off) {
+bool exercise(const std::string& profile, bool off, bool stationary = false) {
   int master, slave;
   char path[128]{};
   if (openpty(&master, &slave, path, nullptr, nullptr) ||
@@ -64,7 +64,8 @@ bool exercise(const std::string& profile, bool off) {
       }
     }
     if (zeros && Clock::now() >= next) {
-      unsigned char f[24]{123, static_cast<unsigned char>(off), last[3], last[4],
+      auto feedback = stationary ? zero : last;
+      unsigned char f[24]{123, static_cast<unsigned char>(off), feedback[3], feedback[4],
                           0, 0, last[7], last[8]};
       for (int i = 0; i < 22; ++i) f[22] ^= f[i];
       f[23] = 125;
@@ -83,15 +84,20 @@ bool exercise(const std::string& profile, bool off) {
     if (test.pid > 0 && waitpid(test.pid, &status, WNOHANG) == test.pid) {
       test.pid = -1;
       if (WIFEXITED(status) && last == zero) {
-        passed = off ? WEXITSTATUS(status) == 2 && !moves :
-                 WEXITSTATUS(status) == 0 && moves >= 20 && stopped - first > 1s &&
-                 stopped - first < 2100ms;
+        if (off)
+          passed = WEXITSTATUS(status) == 2 && !moves;
+        else if (stationary)
+          passed = WEXITSTATUS(status) == 2 && moves > 0 && stopped - first < 1300ms;
+        else
+          passed = WEXITSTATUS(status) == 0 && moves >= 20 && stopped - first > 1s &&
+                   stopped - first < (profile == "straight" ? 1550ms : 2100ms);
       }
       break;
     }
     std::this_thread::sleep_for(2ms);
   }
-  std::cout << "PTY " << profile << " off=" << off << " motion_frames=" << moves
+  std::cout << "PTY " << profile << " off=" << off << " stationary=" << stationary
+            << " motion_frames=" << moves
             << " passed=" << passed << std::endl;
   close(master);
   close(slave);
@@ -101,7 +107,8 @@ bool exercise(const std::string& profile, bool off) {
 
 int main() {
   if (setenv("ROS_DOMAIN_ID", "83", 1) || setenv("ROS_LOCALHOST_ONLY", "1", 1)) return 1;
-  if (!exercise("stop", true)) return 1;
+  if (!exercise("straight", true) || !exercise("straight", false, true) ||
+      !exercise("straight", false) || !exercise("stop", true)) return 1;
   for (auto p : {"stop", "timeout", "positive", "negative"})
     if (!exercise(p, false)) return 1;
 }

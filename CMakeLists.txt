@@ -124,6 +124,12 @@ if(BUILD_TESTING)
   add_test(NAME wheel_replay COMMAND test_wheel_replay
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/reports/wheel_20261226.csv
     ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml)
+  add_executable(test_straight_replay "${comm}/tests/straight_replay.cpp")
+  target_link_libraries(test_straight_replay PRIVATE planning)
+  add_test(NAME straight_replay COMMAND test_straight_replay
+    ${CMAKE_CURRENT_SOURCE_DIR}/08_control/reports/straight_20261226.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/08_control/reports/straight_status_20261226.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/07_location/calibration/camera_to_base.yaml)
   add_executable(test_navigation "${comm}/tests/navigation.cpp")
   target_include_directories(test_navigation PRIVATE 11_visualization)
   target_link_libraries(test_navigation PRIVATE planning)

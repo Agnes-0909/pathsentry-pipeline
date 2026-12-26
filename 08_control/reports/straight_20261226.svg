@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="820" viewBox="0 0 1100 820">
+<rect width="1100" height="820" fill="#f1f5f8"/>
+<g font-family="PingFang SC,Noto Sans CJK SC,sans-serif" fill="#163349">
+<text x="46" y="57" font-weight="bold" font-size="30">首次落地直行　从发令到停稳</text>
+<text x="1050" text-anchor="end" y="55" font-size="16">RDK X5　/　C10B　　 2026.12.26</text>
+<text x="46" y="94" font-size="17">现场卷尺约 10 cm　·　双目 11.35 cm　·　修正轮速 11.93 cm　·　融合 11.75 cm</text>
+<rect x="38" y="120" width="1024" height="610" rx="16" fill="white"/>
+<g font-size="17" font-weight="bold"><text x="66" y="158">底盘反馈速度（cm/s）</text>
+<text x="66" y="444">原始轮速积分（cm）</text></g>
+<g fill="#fff0d8"><rect x="572.12" y="178" width="131.49" height="170"/><rect x="572.12" y="477" width="131.49" height="180"/></g>
+<g font-size="14" fill="#4b6277">
+<path d='M100 348h900' stroke='#dee8ee'/><text x='86' y='353' text-anchor='end'>0</text>
+<path d='M100 314h900' stroke='#dee8ee'/><text x='86' y='319' text-anchor='end'>2</text>
+<path d='M100 280h900' stroke='#dee8ee'/><text x='86' y='285' text-anchor='end'>4</text>
+<path d='M100 246h900' stroke='#dee8ee'/><text x='86' y='251' text-anchor='end'>6</text>
+<path d='M100 212h900' stroke='#dee8ee'/><text x='86' y='217' text-anchor='end'>8</text>
+<path d='M100 178h900' stroke='#dee8ee'/><text x='86' y='183' text-anchor='end'>10</text>
+<path d='M100 657h900' stroke='#dee8ee'/><text x='86' y='662' text-anchor='end'>0</text>
+<path d='M100 612h900' stroke='#dee8ee'/><text x='86' y='617' text-anchor='end'>3</text>
+<path d='M100 567h900' stroke='#dee8ee'/><text x='86' y='572' text-anchor='end'>6</text>
+<path d='M100 522h900' stroke='#dee8ee'/><text x='86' y='527' text-anchor='end'>9</text>
+<path d='M100 477h900' stroke='#dee8ee'/><text x='86' y='482' text-anchor='end'>12</text>
+<text x='100' y='373' text-anchor='middle'>0</text>
+<text x='100' y='682' text-anchor='middle'>0</text>
+<text x='247.5' y='373' text-anchor='middle'>0.5</text>
+<text x='247.5' y='682' text-anchor='middle'>0.5</text>
+<text x='395' y='373' text-anchor='middle'>1</text>
+<text x='395' y='682' text-anchor='middle'>1</text>
+<text x='542.5' y='373' text-anchor='middle'>1.5</text>
+<text x='542.5' y='682' text-anchor='middle'>1.5</text>
+<text x='690' y='373' text-anchor='middle'>2</text>
+<text x='690' y='682' text-anchor='middle'>2</text>
+<text x='837.5' y='373' text-anchor='middle'>2.5</text>
+<text x='837.5' y='682' text-anchor='middle'>2.5</text>
+<text x='985' y='373' text-anchor='middle'>3</text>
+<text x='985' y='682' text-anchor='middle'>3</text>
+</g>
+<path d="M100 212H572.12V348H1000" fill="none" stroke="#879bad" stroke-width="2.5" stroke-dasharray="7 6"/>
+<path d="M572.12 178V348 M572.12 477V657 M703.61 178V348 M703.61 477V657" stroke="#c17514" stroke-dasharray="4 3"/>
+<path d="M100 348 L113.59 348.00 L143.15 348.00 L157.82 348.00 L172.58 348.00 L187.36 348.00 L202.08 325.90 L216.81 257.90 L231.58 257.90 L246.32 234.10 L261.07 234.10 L275.81 212.00 L305.34 212.00 L320.10 212.00 L334.81 188.20 L349.57 188.20 L364.35 212.00 L379.11 188.20 L393.82 234.10 L408.64 212.00 L423.36 234.10 L438.09 234.10 L467.59 212.00 L482.35 212.00 L497.10 234.10 L511.80 257.90 L526.47 234.10 L541.38 212.00 L556.04 234.10 L570.85 212.00 L585.63 212.00 L600.35 257.90 L629.83 212.00 L644.68 257.90 L659.38 257.90 L674.16 280.00 L688.81 303.80 L703.61 348.00 L718.34 348.00 L733.10 348.00 L747.82 348.00 L762.61 348.00 L792.18 348.00 L806.81 348.00 L821.64 348.00 L836.34 348.00 L851.11 348.00 L865.83 348.00 L880.62 348.00 L895.32 348.00 L910.10 348.00 L924.91 348.00 L954.36 348.00 L969.16 348.00 L983.81 348.00 L998.61 348.00" fill="none" stroke="#235eac" stroke-linejoin="round" stroke-width="3.5"/>
+<path d="M100 657 L113.59 657.00 L143.15 657.00 L157.82 657.00 L172.58 657.00 L187.36 657.00 L202.08 656.51 L216.81 654.04 L231.58 650.06 L246.32 645.56 L261.07 640.54 L275.81 635.03 L305.34 623.02 L320.10 617.01 L334.81 610.51 L349.57 603.45 L364.35 596.92 L379.11 590.39 L393.82 584.37 L408.64 578.83 L423.36 573.33 L438.09 568.30 L467.59 557.28 L482.35 551.28 L497.10 545.76 L511.80 541.28 L526.47 536.80 L541.38 531.23 L556.04 525.75 L570.85 520.22 L585.63 514.21 L600.35 509.23 L629.83 499.26 L644.68 494.24 L659.38 490.28 L674.16 486.78 L688.81 484.32 L703.61 483.35 L718.34 483.35 L733.10 483.35 L747.82 483.35 L762.61 483.35 L792.18 483.35 L806.81 483.35 L821.64 483.35 L836.34 483.35 L851.11 483.35 L865.83 483.35 L880.62 483.35 L895.32 483.35 L910.10 483.35 L924.91 483.35 L954.36 483.35 L969.16 483.35 L983.81 483.35 L998.61 483.35" fill="none" stroke="#00816d" stroke-linejoin="round" stroke-width="3.5"/>
+<g font-size="16">
+<text x="550" y="157" text-anchor="end" fill="#985717">1.60 s 请求停车</text>
+<text x="720" y="157" fill="#985717">2.05 s 起连续零速</text>
+<text x="122" y="202" fill="#52687f">目标 8 cm/s</text>
+<text x="110" y="279" fill="#235eac">0.35 s</text><text x="110" y="302" fill="#235eac">首次非零</text>
+<text x="625" text-anchor="middle" y="444" fill="#985717">停车请求后轮速累计约 2.4 cm</text>
+<text x="970" text-anchor="end" y="474" fill="#00816d">共 11.58 cm</text>
+<text x="550" y="714" text-anchor="middle">自首次发令起经过的时间（秒）</text>
+</g>
+<g font-size="16" fill="#445d70">
+<text x="48" y="767">阴影为请求停车至持续零速的反馈区间。积分按底盘状态时间计算，未乘 1.03023，不等同于独立测得的制动距离。</text>
+<text x="48" y="796">本段仅发送固定直行指令。现场目视基本直行，横向与航向没有外部测量基准。</text></g></g></svg>

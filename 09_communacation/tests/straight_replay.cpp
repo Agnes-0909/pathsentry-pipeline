@@ -1,0 +1,146 @@
+// Passive replay of the first powered straight pulse, followed by a separate
+// kinematic simulation. Never starts ROS, opens a serial port or drives motors.
+#include "ps/planning.hpp"
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <sstream>
+#include <stdexcept>
+
+namespace {
+using namespace ps;
+using Fields = std::vector<std::string>;
+struct Sample {
+  double t;
+  Pose p;
+};
+using Track = std::vector<Sample>;
+
+void check(bool ok, const char* error) {
+  if (!ok) throw std::runtime_error(error);
+}
+
+template <typename Fn>
+void read(const char* path, Fn consume) {
+  std::ifstream stream(path);
+  std::string line;
+  check(bool(std::getline(stream, line)), "missing CSV header");
+  while (std::getline(stream, line)) {
+    std::istringstream row(line);
+    Fields fields;
+    std::string value;
+    while (std::getline(row, value, ',')) fields.push_back(value);
+    consume(fields);
+  }
+}
+
+Pose mean(const Track& track, double start) {
+  Pose sum;
+  int count = 0;
+  for (auto [t, p] : track) {
+    if (t < start || t >= start + 1) continue;
+    sum.x += p.x;
+    sum.y += p.y;
+    sum.yaw += p.yaw;  // This short test stays close to zero.
+    ++count;
+  }
+  check(count >= 5, "incomplete stationary window");
+  return {sum.x/count, sum.y/count, sum.yaw/count};
+}
+
+// Reuse the measured camera sampling intervals, with ideal actuation, known
+// pose and no obstacles. The injected offsets are not measured deviations.
+void correction(const Vehicle& car, const Track& states, double sign) {
+  Planner planner(car);
+  Pose p{0, sign * .03, sign * 3 * rad};
+  double peak = 0;
+  for (size_t i = 0; p.x < 1.5 && i < 1000; ++i) {
+    const size_t n = i % (states.size() - 1);
+    const double dt = states[n+1].t - states[n].t;
+    const Speed u = pursuit(car, p, planner.plan(p, {}));
+    check(dt > 0 && dt < .35 && u.v > 0 && u.v <= .08 &&
+          std::abs(u.w) <= u.v/car.radius + 1.e-6, "invalid simulation step");
+    if (!i) check(sign * u.w < 0, "steering away from reference");
+    p = compose(p, arc(u, dt));
+    peak = std::max(peak, std::abs(p.y));
+  }
+  std::cout << "sim sign=" << sign << " x=" << p.x << " y=" << p.y
+            << " yaw_deg=" << p.yaw/rad << " peak_abs_y=" << peak << '\n';
+  check(p.x >= 1.5 && std::abs(p.y) < .01 && std::abs(p.yaw) < rad,
+        "simulated correction did not settle");
+}
+}  // namespace
+
+int main(int argc, char** argv) try {
+  check(argc == 4, "expected odometry CSV, status CSV and vehicle calibration");
+  std::map<std::string, Track> tracks;
+  Wheels wheels;
+  double first = 0, last = 0;
+  int tracked = 0;
+  read(argv[1], [&](const Fields& f) {
+    const auto& source = f.at(0);
+    const double t = std::stoll(f.at(1)) * 1e-9;
+    if (source == "speed") {
+      if (std::stod(f.at(5)) || std::stod(f.at(6))) {
+        if (!first) first = t;
+        last = t;
+      }
+      return;
+    }
+    if (source == "delta") {
+      check(f.at(9) == "1" && std::stoll(f.at(13)) <= 1000000, "bad stereo sample");
+      ++tracked;
+      return;
+    }
+    Pose p{std::stod(f.at(2)), std::stod(f.at(3)), std::stod(f.at(4))};
+    if (source == "wheel") {
+      check(wheels.push(t, {std::stod(f.at(5)), std::stod(f.at(6))}), "bad wheel sample");
+      auto diff = relative(wheels.pose(), p);
+      check(std::hypot(diff.x, diff.y) < 1e-5 && std::abs(diff.yaw) < 1e-5,
+            "wheel integration mismatch");
+    }
+    if (source == "fusion")
+      check(f.at(9) == "1" && f.at(10) == "1" && f.at(11) == "0", "unpaired measurements");
+    tracks[source].push_back({t, p});
+  });
+  const auto& states = tracks.at("fusion");
+  check(first && last > first && tracked == 52 && states.size() == 52, "missing pulse");
+  for (auto source : {"visual", "wheel", "fusion"}) {
+    const auto& track = tracks.at(source);
+    const Pose base = mean(track, first - 1.85);
+    const Pose end = relative(base, mean(track, last + .85));
+    double peak = 0;
+    for (auto s : track) peak = std::max(peak, std::abs(relative(base, s.p).y));
+    std::cout << source << " x=" << end.x << " y=" << end.y << " yaw_deg=" << end.yaw/rad
+              << " peak_abs_y=" << peak << '\n';
+    check(end.x > .08 && end.x < .13 && peak < .01, "unexpected straight pulse");
+  }
+
+  // Status timestamps are relative to the client's monotonic command clock.
+  constexpr double stop_request = 1.6004;
+  double after = 0, prev_t = 0, prev_v = 0, zero_since = 0;
+  int zeros = 0;
+  bool disarmed = false;
+  read(argv[2], [&](const Fields& f) {
+    const double t = std::stod(f.at(0)), v = std::stod(f.at(2)), w = std::stod(f.at(3));
+    check(t > prev_t && t - prev_t < .16, "bad status timing");
+    if (f.at(4) == "0") disarmed = true;
+    if (disarmed) check(f.at(4) == "0", "rearmed after stop");
+    if (t > stop_request) {
+      const double dt = t - std::max(prev_t, stop_request);
+      after += .5 * dt * (2*v + (prev_v-v)*dt/(t-prev_t));
+    }
+    if (!disarmed || v || w) zeros = 0;
+    else if (++zeros == 1) zero_since = t;
+    prev_t = t;
+    prev_v = v;
+  });
+  check(zeros >= 12 && zero_since > stop_request && after > 0, "unconfirmed stop");
+  std::cout << "raw_travel_after_stop_m=" << after << " zero_start_s="
+            << zero_since-stop_request << " consecutive_zeros=" << zeros << '\n';
+  const Vehicle car(argv[3]);
+  for (double side : {-1., 1.}) correction(car, states, side);
+} catch (const std::exception& e) {
+  std::cerr << e.what() << '\n';
+  return 1;
+}
