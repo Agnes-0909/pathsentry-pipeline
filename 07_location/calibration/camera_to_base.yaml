@@ -29,6 +29,7 @@ width: 0.190
 front: 0.239
 rear: 0.034
 
-# Unverified until measured against independent motion references.
-wheel_linear_scale: 1.
+# Provisional straight-line speed gain from runs C and D only (wheel_20261226.md).
+# Applied once in localization. No independent yaw reference in these trials.
+wheel_linear_scale: 1.03023
 wheel_yaw_scale: 1.

@@ -1,6 +1,6 @@
 # 双目与轮速定位
 
-[轮速手推对照](reports/wheel_20261226.md)复现了静止误判和单路近零。持续静止冲突或超出转弯半径约束时，当前运行期不再使用轮速参与融合，`wheel_available` 和 `valid` 保持假，仅提供视觉预览。原始轮速里程继续发布用于诊断。重启定位才会清除异常状态。
+[轮速手推对照](reports/wheel_20261226.md)中仅采用最后两段 1 m 往返估算轮速线速度系数，前两段仅用于异常回放。持续静止冲突或超出转弯半径约束时，当前运行期不再使用轮速参与融合，`wheel_available` 和 `valid` 保持假，仅提供视觉预览。`location/wheel_odom` 仍发布经比例修正的独立轮速里程，原始反馈见 `control/velocity` 或重映射后的 `/c10b/velocity`。重启定位才会清除异常状态。
 
 需要复测时，在 X5 工程目录构建 `cmake --build build --target odometry_log`。加载 ROS 2 和本包环境后，可在运行 `make stereo-c10b` 的同一 ROS 域用 `ROS_DOMAIN_ID=0 ROS_LOCALHOST_ONLY=1 ./build/odometry_log > build/odometry.csv` 只读记录速度、视觉增量及三种里程。此程序不打开串口、不记录图像。直接接收串口的 `feedback_off` 需单独构建，仅限观察者在场、开关 OFF、设备独占且已有服务可恢复的情况，不能和串口驱动并行。
 
@@ -22,7 +22,7 @@ diff -u 07_location/calibration/gs130w.yaml build/gs130w-check.yaml
 
 左目 VSE 通道 0 仍给 H2 提供 960×832 的原裁剪 NV12，通道 1 和右目通道 1 输出全视场灰度，旋转后各为 640×544。相同左目硬件时间戳和帧号、左右时间差不超过 1 ms 才发布。本机 VIN 的 `ts_src=0` 与 `CLOCK_MONOTONIC_RAW` 在同一时间基准上运行。[相机节点](../06_deploy/ros2/perception_node.cpp) 用原始单调时钟计算图像经过的时间，从 ROS 当前时间减去这一时长，再对齐轮速。系统校时时 `CLOCK_MONOTONIC` 和原始硬件计数会产生偏差。外部节点不能把硬件时间戳直接当成 Unix 时间。
 
-[stereo.cpp](src/stereo.cpp) 先立体校正，再使用共享虚拟内参 fx=fy=285 px、cx=319.5、cy=271.5。原内参和畸变仍用于生成映射。正视差 d 对应光轴深度 Z=fx·B/d。变换包含左目到双目中点偏移及相机到后轴的转动和平移。[camera_to_base.yaml](calibration/camera_to_base.yaml) 中双目中点前移 200 mm、离地 100 mm、下俯 0°。俯角向下为正，镜头高度从地面起算。光心左右各约 40 mm 的偏移由双目标定计算，安装参数只填双目中点。车体采用 R3 mini 参考几何。横向偏移、偏航、横滚暂置零，轮速和偏航反馈比例暂取 1。保持 `mock: 1` 作为自动控制联锁，详见[参数来源和验证](calibration/GEOMETRY.md)。
+[stereo.cpp](src/stereo.cpp) 先立体校正，再使用共享虚拟内参 fx=fy=285 px、cx=319.5、cy=271.5。原内参和畸变仍用于生成映射。正视差 d 对应光轴深度 Z=fx·B/d。变换包含左目到双目中点偏移及相机到后轴的转动和平移。[camera_to_base.yaml](calibration/camera_to_base.yaml) 中双目中点前移 200 mm、离地 100 mm、下俯 0°。俯角向下为正，镜头高度从地面起算。光心左右各约 40 mm 的偏移由双目标定计算，安装参数只填双目中点。车体采用 R3 mini 参考几何。横向偏移、偏航、横滚暂置零，融合节点对输入的轮速线速度乘 1.03023，偏航角速度系数保持 1。保持 `mock: 1` 作为自动控制联锁，详见[参数来源和验证](calibration/GEOMETRY.md)。
 
 在窗边明暗反差较大的场地，左右 ISP 独立自动曝光会导致两路 VIN 时间戳分离。双目采集先预热五次，随后若首次取到的两幅灰度图时间差超过 0.5 ms，让右目跟随左目的曝光及增益，直至本次取流结束。曝光改变对后续图像生效，当前帧仍按原始时间戳做 1 ms 检查。设置失败会停止提供双目数据。单目流程不调整曝光。
 

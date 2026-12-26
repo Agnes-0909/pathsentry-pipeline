@@ -19,6 +19,18 @@ void require(bool ok, const char* why) {
   if (!ok) throw std::runtime_error(why);
 }
 
+double signed_distance(const Run& r) {
+  double distance = 0;
+  for (auto it = r.speeds.begin(); it != r.speeds.end(); ++it) {
+    if (it == r.speeds.begin()) continue;
+    const auto& prev = *std::prev(it);
+    const double dt = it->first - prev.first;
+    require(dt <= .25, "gap in straight-line feedback");
+    distance += .5 * dt * (prev.second.v + it->second.v);
+  }
+  return distance;
+}
+
 void replay(const std::string& id, const Run& r, double radius) {
   ps::Wheels wheels;
   ps::Fusion fused(radius);
@@ -58,8 +70,14 @@ void replay(const std::string& id, const Run& r, double radius) {
   require(fused.consistency.fault()==expected, "wrong wheel consistency classification");
   if (id == "A") require(fused.pose.x > 1.40, "zero feedback suppressed actual motion");
   if (id == "B") require(std::abs(fused.pose.yaw) < .6, "one-sided feedback corrupted yaw");
-  if (id == "C" || id == "D")
-    require(std::abs(fused.pose.x - (id == "C" ? 1. : -1.)) < .05, "valid run changed");
+  if (id == "C" || id == "D") {
+    // Only the two 1 m runs are scale references. Check signed path, not projected x.
+    const double target = id == "C" ? 1. : -1.;
+    const double distance = signed_distance(r);
+    std::cout << id << " scaled_wheel_m=" << distance << std::endl;
+    require(std::abs(distance - target) <= .02, "wheel distance outside tape reading allowance");
+    require(std::abs(fused.pose.x - target) < .05, "valid run changed");
+  }
 }
 
 void boundaries(double radius) {
@@ -87,6 +105,7 @@ void boundaries(double radius) {
 
 int main(int argc, char** argv) try {
   require(argc==3, "expected CSV and vehicle calibration");
+  const ps::Vehicle vehicle(argv[2]);
   std::ifstream file(argv[1]);
   std::string row;
   std::getline(file, row);
@@ -99,13 +118,13 @@ int main(int argc, char** argv) try {
     auto& r = runs[f.at(0)];
     double t = std::stoll(f.at(2)) * 1e-9;
     if (f.at(1)=="speed" || f.at(1)=="serial")
-      r.speeds.emplace(t, ps::Speed{std::stod(f.at(4)), std::stod(f.at(5))});
+      r.speeds.emplace(t, ps::Speed{std::stod(f.at(4)) * vehicle.linear_scale,
+                                   std::stod(f.at(5)) * vehicle.yaw_scale});
     else if (f.at(1)=="visual")
       r.visual.emplace(t, ps::Pose{std::stod(f.at(10)), std::stod(f.at(11)), std::stod(f.at(12))});
     else if (f.at(1)=="fusion")
       r.tracking.emplace(t, std::stoi(f.at(13))!=0);
   }
-  ps::Vehicle vehicle(argv[2]);
   boundaries(vehicle.radius);
   for (auto id : {"A","B","C","D"}) replay(id, runs.at(id), vehicle.radius);
   return 0;
