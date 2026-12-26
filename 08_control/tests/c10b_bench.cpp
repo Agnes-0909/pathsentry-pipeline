@@ -123,7 +123,9 @@ int run(bool sim, const std::string& profile) {
           auto stamp = rclcpp::Time(m.header.stamp).nanoseconds();
           if (!depth_window.observe(stamp, node->now().nanoseconds()) ||
               !m.observed || m.is_mock == correction || m.header.frame_id != "base_link") veto = true;
-          if (correction && !line.observe(stamp,node->now().nanoseconds(),m.source_frame,nullptr))
+          if(distance) guard.have_depth=true;
+          if (correction && (!distance || guard.joining()) &&
+              !line.observe(stamp,node->now().nanoseconds(),m.source_frame,nullptr))
             veto = true;
           if(distance)guard.paired(line,stamp,node->now().nanoseconds());
           for (auto p : m.points)
@@ -156,12 +158,14 @@ int run(bool sim, const std::string& profile) {
             const auto& p = m.pose.pose;
             const auto& q = p.orientation;
             const ReturnWindow::Pose z{p.position.x,p.position.y,2*std::atan2(q.z,q.w)};
+            if(distance) guard.have_pose=true;
             if (m.header.frame_id!="odom" || m.child_frame_id!="base_link" ||
                 m.hardware_timestamp<=line.hardware || age>=ArcDepthWindow::max_age ||
                 !(std::abs(std::hypot(q.z,q.w)-1.)<.001 && q.x==0 && q.y==0 && p.position.z==0 &&
                   z.x>-.012 && z.x<(distance ? 3.07 : .66) &&
                   std::abs(z.y)<(distance ? .72 : .075) && std::abs(z.yaw)<(distance ? .92 : .25)) ||
-                !line.observe(stamp,node->now().nanoseconds(),m.source_frame,&z)) veto=true;
+                ((!distance || guard.joining()) &&
+                 !line.observe(stamp,node->now().nanoseconds(),m.source_frame,&z))) veto=true;
             line.hardware=m.hardware_timestamp;
             if(distance)guard.paired(line,stamp,node->now().nanoseconds());
           } else if (monitor_arc) {
@@ -185,6 +189,7 @@ int run(bool sim, const std::string& profile) {
         [&](const Status& m) {
           const auto now = seconds();
           if (m.data != (correction ? "preview" : "mock_preview") || (last_clear && now - last_clear > .25)) veto = true;
+          if(distance) guard.have_status=true;
           last_clear = now;
           ++clear_frames;
         });
@@ -274,7 +279,9 @@ int run(bool sim, const std::string& profile) {
     }
     diagnostic(distance ? "distance_check" : correction ? "correction_check" : "arc_check");
     if(distance)std::cout<<"route_frames="<<guard.count<<" route_fault="<<guard.fault
-                         <<" route_peak_ms="<<guard.valid.worst_age*1.e-6<<'\n';
+                         <<" route_peak_ms="<<guard.valid.worst_age*1.e-6
+                         <<" depth_pose_status_path_command="<<guard.have_depth<<guard.have_pose
+                         <<guard.have_status<<guard.have_path<<guard.have_command<<'\n';
     if (correction)
       std::cout << "matched=" << line.count << " peak_ms=" << line.paired.worst_age*1.e-6
                 << " origin=" << line.current.x << ',' << line.current.y << ',' << line.current.yaw

@@ -16,6 +16,14 @@ struct DistanceGuard {
     Pose pose{}, first{};
     double w=0;
   };
+  // DDS subscriptions may match seconds apart. Validate individual messages
+  // from the first callback, but only start joining after every stream has
+  // delivered data. This latch never resets during the lifetime of the client.
+  bool have_depth=false, have_pose=false, have_status=false;
+  bool have_path=false, have_command=false;
+  bool joining() const {
+    return have_depth && have_pose && have_status && have_path && have_command;
+  }
   std::map<int64_t,Packet> pending;
   rclcpp::Subscription<Path>::SharedPtr paths;
   rclcpp::Subscription<Request>::SharedPtr turns;
@@ -37,15 +45,16 @@ struct DistanceGuard {
     return p.x>=target-.030 && p.x<=target+.05 && std::abs(p.y)<=.05 && std::abs(p.yaw)<=.0872665;
   }
   bool ready(int64_t now) const {
-    return !fault && count>=5 && valid.ready(now) && paths->get_publisher_count()==1 &&
+    return joining() && !fault && count>=5 && valid.ready(now) && paths->get_publisher_count()==1 &&
            turns->get_publisher_count()==1;
   }
   void update(int64_t stamp,int64_t now) {
-    auto& b=pending.at(stamp);
     if(stamp<=valid.last) reject("out_of_order",stamp);
     else if(now<stamp || now-stamp>=ArcDepthWindow::max_age) reject("stale_packet",stamp);
     else if(pending.size()>5) reject("pair_backlog",stamp);
-    if(fault || !b.path || !b.command || !b.matched)return;
+    if(fault || !joining())return;
+    auto& b=pending.at(stamp);
+    if(!b.path || !b.command || !b.matched)return;
     if(!(std::hypot(b.pose.x-b.first.x,b.pose.y-b.first.y)<.07 &&
          std::abs(b.pose.yaw-b.first.yaw)<.22))reject("path_origin",stamp);
     else if(!valid.observe(stamp,now))reject("frame_gap",stamp);
@@ -55,7 +64,7 @@ struct DistanceGuard {
     pending.erase(pending.begin(),pending.upper_bound(stamp));
   }
   void paired(const ReturnWindow& line,int64_t stamp,int64_t now) {
-    if(line.paired.last!=stamp)return;
+    if(!joining() || line.paired.last!=stamp)return;
     auto& b=pending[stamp];
     b.matched=true;
     b.pose=line.current;
@@ -64,7 +73,9 @@ struct DistanceGuard {
   void subscribe(rclcpp::Node& node,const std::string& ns) {
     paths=node.create_subscription<Path>(ns+"planning/path",4,[this,&node](const Path& m) {
       const auto stamp=rclcpp::Time(m.header.stamp).nanoseconds();
-      auto& b=pending[stamp];
+      have_path=true;
+      Packet probe;
+      auto& b=joining()?pending[stamp]:probe;
       if(m.header.frame_id!="odom" || m.poses.empty() || m.poses.size()>400 || b.path) {
         reject(m.poses.empty()?"empty_path":"path_header",stamp);
         return;
@@ -89,7 +100,9 @@ struct DistanceGuard {
     });
     turns=node.create_subscription<Request>(ns+"planning/preview",4,[this,&node](const Request& m) {
       const auto stamp=rclcpp::Time(m.header.stamp).nanoseconds();
-      auto& b=pending[stamp];
+      have_command=true;
+      Packet probe;
+      auto& b=joining()?pending[stamp]:probe;
       const auto& u=m.twist;
       if(m.header.frame_id!="base_link" || b.command ||
          !(u.linear.x==.08 && u.linear.y==0 && u.linear.z==0 &&

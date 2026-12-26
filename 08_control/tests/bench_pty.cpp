@@ -31,7 +31,7 @@ struct Child {
 };
 enum class Case { normal, stationary, slow, stall, lost_preview, blocked, unpaired, stale,
                   near, wrong_turn, delayed, depth_gap, mock, invalid, mismatch, diverged,
-                  wrong_goal, late_wall, depth_unknown };
+                  wrong_goal, late_wall, depth_unknown, split_start, no_pose };
 struct Sample { double x = 0, y = 0, yaw = 0; };
 
 // Only in the PTY domain. The separate child owns all ROS threads.
@@ -68,6 +68,7 @@ int preview_source(Case scenario, int telemetry, bool distance) {
     if (scenario != Case::blocked && !state.is_mock) status.data = "preview";
   }
   Sample p;
+  int early_depth=0;
   while (rclcpp::ok()) {
     if (correction) {
       while (read(telemetry, &p, sizeof(p)) == sizeof(p)) {}
@@ -96,11 +97,17 @@ int preview_source(Case scenario, int telemetry, bool distance) {
       };
       for(double x : {1.25,1.65}) for(int i=-2;i<=2;++i) see(x,.05*i);
       if(scenario==Case::near) see(.34,0);
-      if(scenario==Case::blocked || (scenario==Case::late_wall && p.x>.08))
+      if(scenario==Case::blocked || ((scenario==Case::late_wall || scenario==Case::split_start) && p.x>.08))
         for(int i=-10;i<=10;++i) see(1.25,.10*i);
     }
     depth->publish(cloud);
-    localization->publish(state);
+    // The field client saw 26 depth samples before joining the other streams.
+    // Count only once both the planner and the new bench subscriber are present.
+    if (scenario == Case::split_start && early_depth < 26) {
+      if (depth->get_subscription_count() >= 2) ++early_depth;
+    } else if (scenario != Case::no_pose) {
+      localization->publish(state);
+    }
     if (pub) pub->publish(status);
     std::this_thread::sleep_for(60ms);
   }
@@ -116,7 +123,8 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
   const bool inhibit = off || scenario == Case::blocked || scenario == Case::unpaired ||
                        scenario == Case::stale || scenario == Case::near ||
                        scenario == Case::depth_gap || scenario == Case::mock ||
-                       scenario == Case::invalid || scenario == Case::mismatch || scenario == Case::wrong_goal;
+                       scenario == Case::invalid || scenario == Case::mismatch || scenario == Case::wrong_goal ||
+                       scenario == Case::no_pose;
   int motion[2]{-1,-1};
   if (correction && pipe2(motion, O_NONBLOCK | O_CLOEXEC) != 0) return false;
   struct PipeCleanup {
@@ -239,7 +247,7 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
       if (WIFEXITED(status) && last == zero) {
         if (inhibit)
           passed = WEXITSTATUS(status) == 2 && !moves;
-        else if (scenario==Case::late_wall || scenario==Case::depth_unknown)
+        else if (scenario==Case::late_wall || scenario==Case::depth_unknown || scenario==Case::split_start)
           passed=WEXITSTATUS(status)==2 && moves>0 && pose.x>=.08 && pose.x<.13;
         else if (scenario == Case::stationary || scenario == Case::wrong_turn ||
                  scenario == Case::diverged)
@@ -288,11 +296,14 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
 
 int main(int argc, char** argv) {
   if (setenv("ROS_DOMAIN_ID", "83", 1) || setenv("ROS_LOCALHOST_ONLY", "1", 1)) return 1;
+  if (argc == 2 && std::string(argv[1]) == "--distance-discovery")
+    return exercise("distance",false,Case::split_start) &&
+           exercise("distance",false,Case::no_pose) ? 0 : 1;
   if (argc == 2 && std::string(argv[1]) == "--distance") {
     if (!exercise("distance",true)) return 1;
     for(auto c:{Case::mock,Case::invalid,Case::wrong_goal,Case::unpaired,Case::mismatch,
                 Case::near,Case::blocked,Case::depth_gap,Case::lost_preview,Case::late_wall,Case::depth_unknown,
-                Case::normal}) if(!exercise("distance",false,c)) return 1;
+                Case::split_start,Case::no_pose,Case::normal}) if(!exercise("distance",false,c)) return 1;
     return 0;
   }
   if (argc == 2 && std::string(argv[1]) == "--correction") {
