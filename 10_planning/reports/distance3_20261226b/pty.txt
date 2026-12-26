@@ -1,0 +1,28 @@
+=== split delivery and missing pose ===
+idle_check depth_frames=9 depth_sources=1 pose_frames=0 preview_frames=0 veto=0 depth_window_ms=483.091 peak_depth_age_ms=152.753
+distance_check depth_frames=46 depth_sources=1 pose_frames=20 preview_frames=20 veto=0 depth_window_ms=2720.44 peak_depth_age_ms=154.491
+route_frames=18 route_fault=0 route_peak_ms=156.491 depth_pose_status_path_command=11111
+matched=18 peak_ms=155.059 origin=0,0,0
+PTY distance off=0 case=19 motion_frames=23 passed=1
+idle_check depth_frames=9 depth_sources=1 pose_frames=0 preview_frames=0 veto=0 depth_window_ms=479.815 peak_depth_age_ms=153.264
+distance_check depth_frames=67 depth_sources=1 pose_frames=0 preview_frames=0 veto=0 depth_window_ms=3983.24 peak_depth_age_ms=153.877
+route_frames=0 route_fault=0 route_peak_ms=0 depth_pose_status_path_command=10000
+matched=0 peak_ms=0 origin=0,0,0
+PTY distance off=0 case=20 motion_frames=0 passed=1
+=== distance test suite ===
+PTY distance off=1 case=0 motion_frames=0 passed=1
+PTY distance off=0 case=12 motion_frames=0 passed=1
+PTY distance off=0 case=13 motion_frames=0 passed=1
+PTY distance off=0 case=16 motion_frames=0 passed=1
+PTY distance off=0 case=6 motion_frames=0 passed=1
+PTY distance off=0 case=14 motion_frames=0 passed=1
+PTY distance off=0 case=8 motion_frames=0 passed=1
+PTY distance off=0 case=5 motion_frames=0 passed=1
+PTY distance off=0 case=11 motion_frames=0 passed=1
+PTY distance off=0 case=4 motion_frames=27 passed=1
+PTY distance off=0 case=17 motion_frames=23 passed=1
+PTY distance off=0 case=18 motion_frames=22 passed=1
+PTY distance off=0 case=19 motion_frames=21 passed=1
+PTY distance off=0 case=20 motion_frames=0 passed=1
+distance_pose 2.97392 -0.0059449 -0.0278 peak=0.463003
+PTY distance off=0 case=0 motion_frames=800 passed=1

@@ -1,0 +1,6 @@
+stored=20 cells=98 frame=11048 kept_path=127
+new_search_same_data=129
+hypothetical_blocked 1.05 -0.9
+hypothetical_blocked 1.3 -0.25
+hypothetical_blocked 1.35 -0.25
+adjacent_cells=116 blocked=3

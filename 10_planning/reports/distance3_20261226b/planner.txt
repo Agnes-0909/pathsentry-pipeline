@@ -1,0 +1,14 @@
+[visual_node-3] [INFO] [1798288211.179319624] [pathsentry.distance.stereo_vo]: obstacle age_ms=88.4 observed=1 supported=2461 centre=140 unranged=0 cells=21
+[planner_node-2] [INFO] [1798288211.323789574] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=23 occupied=66 path=134 peak_y=-0.550
+[planner_node-2] [INFO] [1798288213.383938753] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=22 occupied=66 path=134 peak_y=-0.550
+[planner_node-2] [INFO] [1798288215.384605747] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=19 occupied=66 path=134 peak_y=-0.550
+[visual_node-3] [INFO] [1798288217.245315909] [pathsentry.distance.stereo_vo]: obstacle age_ms=87.7 observed=1 supported=2402 centre=130 unranged=0 cells=21
+[planner_node-2] [INFO] [1798288217.448499128] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.000,0.000,0.000 seen=21 occupied=66 path=134 peak_y=-0.550
+[planner_node-2] [INFO] [1798288219.512206926] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.080,-0.003,-0.082 seen=26 occupied=103 path=133 peak_y=-0.550
+[visual_node-3] [INFO] [1798288220.315416318] [pathsentry.distance.stereo_vo]: obstacle age_ms=91.2 observed=1 supported=2711 centre=168 unranged=0 cells=22
+[planner_node-2] [WARN] [1798288220.580525093] [pathsentry.distance.planning_preview]: distance_hold stamp_ns=1798288220490914083 reason=blocked
+[planner_node-2] [INFO] [1798288221.515967123] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.175,-0.015,-0.170 seen=21 occupied=139 path=0 peak_y=0.000
+[visual_node-3] [INFO] [1798288223.316901142] [pathsentry.distance.stereo_vo]: obstacle age_ms=92.6 observed=1 supported=2938 centre=167 unranged=0 cells=20
+[planner_node-2] [INFO] [1798288223.583057373] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.175,-0.015,-0.170 seen=21 occupied=141 path=0 peak_y=0.000
+[planner_node-2] [INFO] [1798288225.654058324] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.175,-0.015,-0.170 seen=20 occupied=141 path=0 peak_y=0.000
+[planner_node-2] [INFO] [1798288227.715846917] [pathsentry.distance.planning_preview]: distance goal=3.00 pose=0.175,-0.015,-0.170 seen=23 occupied=141 path=0 peak_y=0.000

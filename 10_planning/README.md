@@ -56,3 +56,5 @@ ros2 launch pathsentry distance.launch.xml target_distance_m:=3.0
 [离线测试](../09_communacation/tests/distance_task.cpp)涵盖无障碍、单个和多个静态障碍、遮挡记忆、出现新障碍后换侧、无解停车、到站锁止与不同距离。测试场景中的位置只用于合成传感器输入和评估车身净距。历史的 `line_trial` 保留用于旧实验复现，不参与按距离行驶。
 
 [3 米实车记录与采样回放](reports/distance3_20261226/README.md)包括起步前规划和实车轨迹。小车自主向左绕行，后轴前移约 1.12 m 时提前停车，未完成实车回线验收。
+
+[新场地 3 米右绕复测](reports/distance3_20261226b/README.md)包含启动期订阅修复、第 11048 帧停车原因和占用栅格敏感性实验。
