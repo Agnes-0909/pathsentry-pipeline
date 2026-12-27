@@ -16,6 +16,15 @@ build:
 	    -DCMAKE_INSTALL_PREFIX="$(CURDIR)/install" -DBUILD_TESTING=ON -DPATHSENTRY_X5=$(X5) && \
 	    cmake --build build -j$(JOBS) && cmake --install build
 
+# Copy only the native entry point. It resolves the ROS installation next to it.
+.PHONY: auto test-auto
+auto: build
+	install -m 755 build/run_auto_driving ./run_auto_driving
+
+test-auto: auto
+	$(runtime) && source /opt/c10b_control/setup.bash && \
+	    cmake --build build --target bench_pty -j1 && ./build/bench_pty --auto
+
 test: build
 	$(runtime) && ctest --test-dir build --output-on-failure
 

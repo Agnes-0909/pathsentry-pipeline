@@ -124,7 +124,7 @@ void stereo(const Stereo& s, const Vehicle& car) {
     auto expected = depth.project(full, boxes);
     auto actual = depth.project(sparse, boxes);
     require(expected.observed == actual.observed && expected.obstacles == actual.obstacles &&
-                expected.detections == actual.detections,
+                expected.rays == actual.rays && expected.detections == actual.detections,
             "projection changed obstacle cells or detection positions");
   };
   auto d = depth.compute(left, right);
@@ -142,11 +142,12 @@ void stereo(const Stereo& s, const Vehicle& car) {
           "box to base_link");
   auto missed = depth.project(d, {{3, -80, -80, -60, -60}});
   require(!missed.observed && missed.supported == cloud.supported &&
-              missed.centre == cloud.centre && missed.unranged == 1,
+              missed.centre == cloud.centre && missed.unranged == 1 &&
+              !cloud.rays.empty() && missed.rays == cloud.rays && cloud.rays.size() <= 160,
           "box without depth");
   d.setTo(-2);
   auto blind = depth.project(d, {});
-  require(!blind.observed && !blind.supported && !blind.centre && !blind.unranged, "blind camera");
+  require(!blind.observed && blind.rays.empty() && !blind.supported && !blind.centre && !blind.unranged, "blind camera");
   // Textured side walls do not establish free space on a featureless floor.
   d.colRange(240, 319).setTo(24);
   auto sides = depth.project(d, {});

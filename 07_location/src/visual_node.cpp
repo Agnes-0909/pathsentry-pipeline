@@ -47,6 +47,8 @@ class Vision : public rclcpp::Node {
         out.source_frame = i->source.frame_number;
         out.is_mock = vehicle.mock;
         out.observed = scene.observed && scene.obstacles.size() <= 1024;
+        out.ray_origin = point_msg(cv::Point3f(stereo.origin));
+        for (auto p : scene.rays) out.rays.push_back(point_msg(p));
         for (auto p : scene.obstacles)
           if (out.points.size() < 1024) out.points.push_back(point_msg(p));
         for (auto& d : scene.detections) {

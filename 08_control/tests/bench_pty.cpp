@@ -35,12 +35,12 @@ enum class Case { normal, stationary, slow, stall, lost_preview, blocked, unpair
 struct Sample { double x = 0, y = 0, yaw = 0; };
 
 // Only in the PTY domain. The separate child owns all ROS threads.
-int preview_source(Case scenario, int telemetry, bool distance) {
+int preview_source(Case scenario, int telemetry, bool distance, bool automatic) {
   const bool correction = telemetry >= 0;
   if (scenario == Case::delayed) std::this_thread::sleep_for(3s);
   rclcpp::init(0, nullptr);
   auto node = rclcpp::Node::make_shared("pty_preview");
-  const std::string ns = distance ? "/pathsentry/distance/" : correction ? "/pathsentry/return60/" : "/pathsentry/";
+  const std::string ns = automatic ? "/pathsentry/auto/" : distance ? "/pathsentry/distance/" : correction ? "/pathsentry/return60/" : "/pathsentry/";
   auto pub = distance ? nullptr : node->create_publisher<std_msgs::msg::String>(ns+"planning/status", 1);
   std_msgs::msg::String status;
   status.data = scenario == Case::blocked ? "blocked" : "mock_preview";
@@ -68,7 +68,7 @@ int preview_source(Case scenario, int telemetry, bool distance) {
     if (scenario != Case::blocked && !state.is_mock) status.data = "preview";
   }
   Sample p;
-  int early_depth=0;
+  int early_depth=0, warmup_frames=0;
   while (rclcpp::ok()) {
     if (correction) {
       while (read(telemetry, &p, sizeof(p)) == sizeof(p)) {}
@@ -78,6 +78,11 @@ int preview_source(Case scenario, int telemetry, bool distance) {
       state.pose.pose.orientation.z = std::sin(.5*yaw);
       state.pose.pose.orientation.w = std::cos(.5*yaw);
     }
+    // A single gap while stationary must restart the full observation
+    // interval. The wall later in this same case must still cause a stop.
+    if(automatic && scenario==Case::late_wall && depth->get_subscription_count() &&
+       localization->get_subscription_count() && ++warmup_frames==7)
+      std::this_thread::sleep_for(220ms);
     state.header.stamp = node->now() - rclcpp::Duration::from_seconds(
         scenario == Case::stale ? .5 : scenario == Case::depth_gap ? .20 : .09);
     cloud.header.stamp = state.header.stamp;
@@ -87,6 +92,25 @@ int preview_source(Case scenario, int telemetry, bool distance) {
     if (distance) {
       cloud.observed = !(scenario == Case::depth_unknown && p.x > .08);
       cloud.points.clear();
+      if (automatic) {
+        cloud.ray_origin.x=.2;
+        cloud.ray_origin.y=.04;
+        cloud.ray_origin.z=.1;
+        cloud.rays.clear();
+        for(int j=-70;j<=50;++j) {
+          geometry_msgs::msg::Point32 r;
+          r.x=2.18;
+          r.y=.04+j*.015*1.98;
+          r.z=.08; // valid low rays, no clearing of previous hits
+          cloud.rays.push_back(r);
+        }
+        if(scenario==Case::blocked)cloud.rays.clear();
+        if(scenario==Case::late_wall && p.x>.08) {
+          geometry_msgs::msg::Point32 wall;
+          wall.x=.42; wall.z=.10;
+          cloud.points.push_back(wall);
+        }
+      }
       auto see = [&](double x, double y) {
         const double dx=x-p.x, dy=y-p.y;
         geometry_msgs::msg::Point32 q;
@@ -118,7 +142,8 @@ int preview_source(Case scenario, int telemetry, bool distance) {
 bool exercise(const std::string& profile, bool off, Case scenario = Case::normal) {
   const bool continuous = profile == "continuous30";
   const bool arc = profile == "arc_right" || profile == "arc_left";
-  const bool distance = profile == "distance";
+  const bool automatic = profile == "auto";
+  const bool distance = profile == "distance" || automatic;
   const bool correction = profile == "correction" || distance;
   const bool inhibit = off || scenario == Case::blocked || scenario == Case::unpaired ||
                        scenario == Case::stale || scenario == Case::near ||
@@ -132,7 +157,7 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
     ~PipeCleanup() { if (fd[0]>=0) { close(fd[0]); close(fd[1]); } }
   } cleanup{motion};
   Child planner{-1};
-  if (distance) {
+  if (distance && !automatic) {
     const auto path=std::filesystem::read_symlink("/proc/self/exe").parent_path()/"planner_node";
     planner.pid=fork();
     if (!planner.pid) {
@@ -147,7 +172,7 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
   Child previews{-1};
   if (continuous || arc || correction) {
     previews.pid = fork();
-    if (!previews.pid) _exit(preview_source(scenario, motion[0],distance));
+    if (!previews.pid) _exit(preview_source(scenario, motion[0],distance,automatic));
     if (previews.pid < 0) return false;
   }
   int master, slave;
@@ -155,7 +180,7 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
   if (openpty(&master, &slave, path, nullptr, nullptr) ||
       fcntl(master, F_SETFL, O_NONBLOCK) || fcntl(master, F_SETFD, FD_CLOEXEC) ||
       fcntl(slave, F_SETFD, FD_CLOEXEC)) return false;
-  const auto exe = std::filesystem::read_symlink("/proc/self/exe").parent_path() / "c10b_bench";
+  const auto exe = std::filesystem::read_symlink("/proc/self/exe").parent_path() / (automatic ? "auto_node" : "c10b_bench");
   Child bridge{fork()};
   if (!bridge.pid) {
     execl("/opt/c10b_control/lib/c10b_control/c10b_node", "c10b_node", "--ros-args",
@@ -236,7 +261,7 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
     if (test.pid < 0 && zeros >= 12) {
       test.pid = fork();
       if (!test.pid) {
-        execl(exe.c_str(), "c10b_bench", "--pty", profile.c_str(), nullptr);
+        execl(exe.c_str(), automatic ? "auto_node" : "c10b_bench", "--pty", automatic ? "3." : profile.c_str(), nullptr);
         _exit(127);
       }
       if (test.pid < 0) break;
@@ -296,6 +321,14 @@ bool exercise(const std::string& profile, bool off, Case scenario = Case::normal
 
 int main(int argc, char** argv) {
   if (setenv("ROS_DOMAIN_ID", "83", 1) || setenv("ROS_LOCALHOST_ONLY", "1", 1)) return 1;
+  if (argc == 2 && std::string(argv[1]) == "--auto") {
+    if(!exercise("auto",true))return 1;
+    for(auto c:{Case::late_wall, Case::depth_unknown, Case::lost_preview, Case::blocked, Case::depth_gap, Case::normal})
+      if(!exercise("auto",false,c))return 1;
+    return 0;
+  }
+  if (argc == 2 && std::string(argv[1]) == "--auto-course")
+    return exercise("auto",false) ? 0 : 1;
   if (argc == 2 && std::string(argv[1]) == "--distance-discovery")
     return exercise("distance",false,Case::split_start) &&
            exercise("distance",false,Case::no_pose) ? 0 : 1;

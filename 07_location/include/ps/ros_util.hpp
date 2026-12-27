@@ -17,7 +17,9 @@ inline std::string vehicle_profile(rclcpp::Node& node) {
   const bool distance = node.declare_parameter<bool>("distance_trial", false);
   if (!short_run && !distance) return calibration("camera_to_base");
   const std::string ns = node.get_namespace();
-  if ((short_run && distance) || ns != (distance ? "/pathsentry/distance" : "/pathsentry/return60"))
+  if ((short_run && distance) ||
+      (distance ? (ns != "/pathsentry/distance" && ns != "/pathsentry/auto")
+                : ns != "/pathsentry/return60"))
     throw std::invalid_argument("test profile requires its own namespace");
   return calibration("return60");
 }

@@ -11,6 +11,8 @@ struct Scene {
   // plus the number of detections without enough depth for ranging.
   int supported = 0, centre = 0, unranged = 0;
   std::vector<cv::Point3f> obstacles;
+  // Low stereo returns only. A missing ray gives no evidence of free space.
+  std::vector<cv::Point3f> rays;
   std::vector<std::pair<int, cv::Point3f>> detections;
 };
 class Depth {

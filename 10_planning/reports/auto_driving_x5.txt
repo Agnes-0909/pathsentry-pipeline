@@ -1,0 +1,153 @@
+X5 自动避障回归记录
+实车静止采样只读。带运动的串口测试使用 ROS 域 83 的私有伪终端。
+
+--- auto_final_ctest.log ---
+Internal ctest changing into directory: /opt/auto_driving/build
+Test project /opt/auto_driving/build
+      Start  1: return_replay
+ 1/32 Test  #1: return_replay ....................   Passed    0.01 sec
+      Start  2: arc_depth_replay
+ 2/32 Test  #2: arc_depth_replay .................   Passed    0.01 sec
+      Start  3: rolling
+ 3/32 Test  #3: rolling ..........................   Passed   14.29 sec
+      Start  4: distance_task
+ 4/32 Test  #4: distance_task ....................   Passed    0.46 sec
+      Start  5: distance_replan
+ 5/32 Test  #5: distance_replan ..................   Passed    0.99 sec
+      Start  6: steering_course
+ 6/32 Test  #6: steering_course ..................   Passed   29.96 sec
+      Start  7: completed_arcs
+ 7/32 Test  #7: completed_arcs ...................   Passed   30.35 sec
+      Start  8: line_trial
+ 8/32 Test  #8: line_trial .......................   Passed    0.21 sec
+      Start  9: trial_trace
+ 9/32 Test  #9: trial_trace ......................   Passed    0.91 sec
+      Start 10: inspection_gate
+10/32 Test #10: inspection_gate ..................   Passed    0.01 sec
+      Start 11: serial_guard
+11/32 Test #11: serial_guard .....................   Passed    0.01 sec
+      Start 12: c10b_transaction
+12/32 Test #12: c10b_transaction .................   Passed    0.20 sec
+      Start 13: guard_trial_pty
+13/32 Test #13: guard_trial_pty ..................   Passed   42.68 sec
+      Start 14: wheel_replay
+14/32 Test #14: wheel_replay .....................   Passed    0.03 sec
+      Start 15: straight_replay
+15/32 Test #15: straight_replay ..................   Passed    0.02 sec
+      Start 16: segment_replay
+16/32 Test #16: segment_replay ...................   Passed    0.02 sec
+      Start 17: push_replay
+17/32 Test #17: push_replay ......................   Passed    0.02 sec
+      Start 18: preview_replay
+18/32 Test #18: preview_replay ...................   Passed    0.09 sec
+      Start 19: straight_window
+19/32 Test #19: straight_window ..................   Passed    0.52 sec
+      Start 20: short_correction
+20/32 Test #20: short_correction .................   Passed    0.05 sec
+      Start 21: navigation
+21/32 Test #21: navigation .......................   Passed    0.63 sec
+      Start 22: stationary_replay
+22/32 Test #22: stationary_replay ................   Passed    0.15 sec
+      Start 23: protocol
+23/32 Test #23: protocol .........................   Passed    0.01 sec
+      Start 24: controller
+24/32 Test #24: controller .......................   Passed    0.56 sec
+      Start 25: workers
+25/32 Test #25: workers ..........................   Passed    0.02 sec
+      Start 26: ros_stereo
+26/32 Test #26: ros_stereo .......................   Passed    3.43 sec
+      Start 27: ros_preview
+27/32 Test #27: ros_preview ......................   Passed    1.58 sec
+      Start 28: ros_arc_preview
+28/32 Test #28: ros_arc_preview ..................   Passed    0.68 sec
+      Start 29: ros_return60
+29/32 Test #29: ros_return60 .....................   Passed    0.68 sec
+      Start 30: ros_wheel_conflict
+30/32 Test #30: ros_wheel_conflict ...............   Passed    2.00 sec
+      Start 31: ros_mock
+31/32 Test #31: ros_mock .........................   Passed    1.54 sec
+      Start 32: ros_serial
+32/32 Test #32: ros_serial .......................   Passed    2.24 sec
+
+100% tests passed, 0 tests failed out of 32
+
+Total Test time (real) = 134.39 sec
+
+--- auto_final_rolling.log ---
+boxes=0 goal=1 pose=0.983347,0,0 peak=0 gap=10 frames=186 mean_ms=1.99916 max_ms=3.35133
+boxes=2 goal=3 pose=2.9824,0.0367948,-0.0677056 peak=0.448736 gap=0.230521 frames=596 mean_ms=4.30169 max_ms=7.37988
+boxes=2 goal=3 pose=2.98427,0.0269038,-0.05908 peak=0.428916 gap=0.218091 frames=597 mean_ms=4.18529 max_ms=7.14621
+boxes=1 goal=3 pose=2.98363,-0.014932,0.0188886 peak=0.356289 gap=0.194757 frames=582 mean_ms=4.81604 max_ms=8.10004
+boxes=2 goal=5.5 pose=5.48555,-0.00390431,-0.0234794 peak=0.428881 gap=0.195645 frames=1071 mean_ms=5.57609 max_ms=8.57083
+PASS rolling window and local control
+
+--- warmup_pty.log ---
+INFO:root:C10B opened /dev/pts/0 (attempt 1)
+INFO:root:C10B receiving valid feedback on /dev/pts/0
+FAIL motor switch not ON
+PTY auto off=1 case=0 motion_frames=0 passed=1
+[INFO] [1798300052.189773173] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+INFO:root:C10B opened /dev/pts/0 (attempt 1)
+INFO:root:C10B receiving valid feedback on /dev/pts/0
+ready target=3 switch=ON free=916 occupied=10 known_path_m=1.6 required_m=0.059 plan_max_ms=22.7002 turn=0 warmup_resets=1
+abort stop_ack=1 x=0.0839999 y=3.69998e-05 prefix_m=0 required_m=0.0611573
+FAIL insufficient observed braking corridor
+PTY auto off=0 case=17 motion_frames=22 passed=1
+[INFO] [1798300057.429254214] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+INFO:root:C10B opened /dev/pts/0 (attempt 1)
+INFO:root:C10B receiving valid feedback on /dev/pts/0
+ready target=3 switch=ON free=916 occupied=10 known_path_m=1.6 required_m=0.059 plan_max_ms=22.8121 turn=0 warmup_resets=0
+abort stop_ack=1 x=0.076 y=0 prefix_m=1.6 required_m=0.0611573
+FAIL missing depth
+PTY auto off=0 case=18 motion_frames=22 passed=1
+[INFO] [1798300062.676550161] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+INFO:root:C10B opened /dev/pts/0 (attempt 1)
+INFO:root:C10B receiving valid feedback on /dev/pts/0
+ready target=3 switch=ON free=916 occupied=10 known_path_m=1.6 required_m=0.059 plan_max_ms=22.604 turn=0 warmup_resets=0
+[INFO] [1798300067.562902381] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+abort stop_ack=1 x=0.104 y=-3.59998e-05 prefix_m=1.6 required_m=0.0611573
+FAIL missing or conflicting source
+PTY auto off=0 case=4 motion_frames=27 passed=1
+INFO:root:C10B opened /dev/pts/0 (attempt 1)
+INFO:root:C10B receiving valid feedback on /dev/pts/0
+FAIL no stable observed route at start
+PTY auto off=0 case=5 motion_frames=0 passed=1
+[INFO] [1798300085.190793382] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+INFO:root:C10B opened /dev/pts/0 (attempt 1)
+INFO:root:C10B receiving valid feedback on /dev/pts/0
+FAIL no stable observed route at start
+PTY auto off=0 case=11 motion_frames=0 passed=1
+[INFO] [1798300101.075303120] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+INFO:root:C10B opened /dev/pts/0 (attempt 1)
+INFO:root:C10B receiving valid feedback on /dev/pts/0
+ready target=3 switch=ON free=916 occupied=10 known_path_m=1.6 required_m=0.059 plan_max_ms=22.6512 turn=0 warmup_resets=0
+stopped x=2.9734 y=0.0367671 yaw_deg=-4.28572 raw_m=3.15555 frames=693 plan_max_ms=32.7617
+PASS automatic distance
+distance_pose 2.9734 0.0367671 -0.0748 peak=0.450041
+PTY auto off=0 case=0 motion_frames=791 passed=1
+[INFO] [1798300146.923713460] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+
+--- check_warmup_1.log ---
+camera=dedicated stereo
+ready target=3 switch=ON free=563 occupied=37 known_path_m=0.6 required_m=0.059 plan_max_ms=1.18746 turn=0 warmup_resets=0
+PASS INSPECT (no command publisher)
+
+--- check_warmup_2.log ---
+camera=dedicated stereo
+ready target=3 switch=ON free=571 occupied=39 known_path_m=0.6 required_m=0.059 plan_max_ms=1.19058 turn=0 warmup_resets=0
+PASS INSPECT (no command publisher)
+
+--- check_warmup_3.log ---
+camera=dedicated stereo
+ready target=3 switch=ON free=566 occupied=41 known_path_m=0.6 required_m=0.059 plan_max_ms=1.15529 turn=0 warmup_resets=0
+PASS INSPECT (no command publisher)
+
+--- check_warmup_4.log ---
+camera=dedicated stereo
+ready target=3 switch=ON free=575 occupied=36 known_path_m=0.6 required_m=0.059 plan_max_ms=1.09371 turn=0 warmup_resets=0
+PASS INSPECT (no command publisher)
+
+--- check_warmup_5.log ---
+camera=dedicated stereo
+ready target=3 switch=ON free=578 occupied=36 known_path_m=0.6 required_m=0.059 plan_max_ms=5.31754 turn=0 warmup_resets=1
+PASS INSPECT (no command publisher)

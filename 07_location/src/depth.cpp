@@ -104,6 +104,9 @@ Scene Depth::project(const cv::Mat& disparity, const std::vector<Box>& boxes) co
     cv::Point3f sum{};
   };
   std::map<std::pair<int, int>, Cell> cells;
+  // Use the second longest validated return per sampled column. Low
+  // rays provide additional evidence for clearing old hits.
+  cv::Point3f rays[160][2]{};
   std::vector<std::vector<cv::Point3f>> hits(boxes.size());
   for (int j = first_y; j < disparity.rows - 1; j += stride)
     for (int i = first_x; i < disparity.cols - 1; i += stride) {
@@ -112,6 +115,13 @@ Scene Depth::project(const cv::Mat& disparity, const std::vector<Box>& boxes) co
       auto p = st.point(2 * i + .5f, 2 * j + .5f, d);
       if (!(p.x > 0 && p.x < 4 && std::abs(p.y) < 2)) continue;
       ++result.supported;
+      if (p.z >= -.045 && p.z <= .17) {
+        auto& r = rays[i / 2];
+        if (p.x > r[0].x) {
+          r[1] = r[0];
+          r[0] = p;
+        } else if (p.x > r[1].x) r[1] = p;
+      }
       if (std::abs(p.y) < 0.28 && p.z < 0.4 && p.z > -.1) ++result.centre;
       if (p.z > 0.045 && p.z < 0.50 && p.x < 2.5) {
         auto& cell = cells[{int(p.x / 0.075), int(std::floor(p.y / 0.075))}];
@@ -128,6 +138,8 @@ Scene Depth::project(const cv::Mat& disparity, const std::vector<Box>& boxes) co
     }
   for (auto& [key, c] : cells)
     if (c.count >= 5) result.obstacles.push_back(c.sum * (1.f / c.count));
+  for (const auto& r : rays)
+    if (r[1].x > 0) result.rays.push_back(r[1]);
   result.observed = result.supported >= 300 && result.centre >= 35;
   for (size_t k = 0; k < hits.size(); ++k) {
     auto& h = hits[k];
