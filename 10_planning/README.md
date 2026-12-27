@@ -2,7 +2,7 @@
 
 给定前进距离、车体位姿和周围栅格，规划器要决定**现在能否继续前进、下一段怎么转、绕过障碍后何时回到原直线**。自动任务采用[滚动规划器](include/ps/rolling_planner.hpp)，逐帧搜索并验证可行前段。后轴沿起始方向的投影 x 决定进度，目标为 `(D, 0, 0)`。
 
-[现场操作](AUTO_DRIVING.md#现场操作) · [实车同步视频](../docs/media/x5-drive-20261227.mp4) · [旧版预览与距离试验](PREVIEW.md)
+[现场操作](AUTO_DRIVING.md#现场操作) · [实车同步视频](../11_visualization/README.md) · [旧版预览与距离试验](PREVIEW.md)
 
 ## 输入与输出
 

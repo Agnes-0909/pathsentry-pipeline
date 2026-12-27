@@ -63,7 +63,7 @@ ctest --test-dir build -R '^(protocol|controller|inspection_gate|ros_serial|seri
 | [四段实车直行](reports/segments_20261226.md) | 停车请求至连续零速的首帧为 395～493 ms，期间原始轮速积分 1.88～2.13 cm | 含反馈延迟，不能直接作为实际刹车距离 |
 | [架空停发复测](reports/guard_stand_20261226.md) | 停止串口写入后约 396 ms 开始连续零速反馈 | 本车固件、车轮悬空，未测着地滑行 |
 | [短程闭环纠偏](../07_location/reports/return60_20261226/README.md) | 160 次速度更新，融合估计前进 57.61 cm，完成停车及解除使能 | 只验证短程纠偏 |
-| [3 m 实车绕箱](../docs/media/x5-drive-20261227.mp4) | 末次采样 x = 2.741 m，任务状态为 `aborted` | 未满足到站条件。网页只保存采样状态，具体中止原因需对照终端日志 |
+| [3 m 实车绕箱](../11_visualization/README.md) | 末次采样 x = 2.741 m，任务状态为 `aborted` | 未满足到站条件。网页只保存采样状态，具体中止原因需对照终端日志 |
 
 ## 只读建图与路线检查
 
